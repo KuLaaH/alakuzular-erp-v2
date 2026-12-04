@@ -1,0 +1,9 @@
+import {ChevronLeft,ChevronRight} from 'lucide-react';
+type Props={value:string;onChange:(value:string)=>void;today:string;min?:string;max?:string;disabled?:boolean;label?:string;required?:boolean};
+function adjacent(value:string,delta:number){const d=new Date(value+'T12:00:00Z');if(!Number.isFinite(d.getTime()))return '';d.setUTCDate(d.getUTCDate()+delta);return d.toISOString().slice(0,10)}
+export default function DayPicker({value,onChange,today,min,max,disabled,label='Tarih',required}:Props){
+ const allowed=(v:string)=>!!v&&(!min||v>=min)&&(!max||v<=max);
+ const prev=adjacent(value,-1),next=adjacent(value,1);
+ const select=(v:string)=>{if(!disabled&&allowed(v))onChange(v)};
+ return <div style={{minWidth:0,maxWidth:360,marginBottom:8}}><label style={{marginBottom:4}}>{label}<span style={{display:'flex',alignItems:'center',gap:6,marginTop:4}}><button type="button" className="secondary" aria-label="Önceki gün" title="Önceki gün" disabled={disabled||!allowed(prev)} onClick={()=>select(prev)} style={{padding:8,minWidth:44,minHeight:44,flexShrink:0}}><ChevronLeft size={22}/></button><input aria-label={label} type="date" value={value} min={min} max={max} required={required} disabled={disabled} onChange={e=>select(e.target.value)} style={{minWidth:0,flex:1,width:0,minHeight:44,margin:0}}/><button type="button" className="secondary" aria-label="Sonraki gün" title="Sonraki gün" disabled={disabled||!allowed(next)} onClick={()=>select(next)} style={{padding:8,minWidth:44,minHeight:44,flexShrink:0}}><ChevronRight size={22}/></button></span></label><div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}><small>{value?new Date(value+'T12:00:00Z').toLocaleDateString('tr-TR',{weekday:'long',timeZone:'UTC'}):''}</small><button type="button" className="secondary" disabled={disabled||value===today||!allowed(today)} onClick={()=>select(today)} style={{padding:'4px 12px',minHeight:36}}>Bugün</button></div></div>
+}
