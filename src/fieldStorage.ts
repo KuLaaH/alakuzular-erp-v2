@@ -12,3 +12,25 @@ export async function enqueue(row:QueuedMilk){await put(queueKey(row.owner,row.i
 export async function listQueue(owner:string){const prefix='queue:'+owner+':';const all=await transaction<Stored[]>('readonly',s=>s.getAll(IDBKeyRange.bound(prefix,prefix+'\uffff')));return all.map(r=>r.value as QueuedMilk).sort((a,b)=>a.request.p_collected_at.localeCompare(b.request.p_collected_at))}
 export async function hasPending(owner:string){return (await listQueue(owner)).length>0}
 export async function clearSnapshot(owner:string){await remove('snapshot:'+owner)}
+
+/** Atomically validate pending records and insert a new field entry. Existing queue
+ * entries are never replaced here; sync uses enqueue only to update issue metadata. */
+export async function enqueueNew(row:QueuedMilk,serverItems:{client_record_id:string;producer_id:string;vehicle_tank_id:string;quantity_liters:number;status:string}[],capacity:number){
+ const db=await openDB();
+ return new Promise<void>((resolve,reject)=>{
+  const tx=db.transaction('records','readwrite'),store=tx.objectStore('records');
+  let failure:Error|null=null;
+  const fail=(message:string)=>{failure=Error(message);tx.abort()};
+  const prefix='queue:'+row.owner+':',request=store.getAll(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+  request.onsuccess=()=>{
+   const pending=(request.result as Stored[]).map(r=>r.value as QueuedMilk).filter(r=>r.request.p_run_id===row.request.p_run_id&&!serverItems.some(i=>i.client_record_id===r.id));
+   const active=serverItems.filter(i=>i.status==='ACTIVE');
+   if(active.some(i=>i.producer_id===row.producerId)||pending.some(r=>r.producerId===row.producerId)){fail('Bu müstahsil için kayıt zaten mevcut veya bekliyor.');return}
+   const used=active.filter(i=>i.vehicle_tank_id===row.request.p_vehicle_tank_id).reduce((n,i)=>n+Number(i.quantity_liters),0)+pending.filter(r=>r.request.p_vehicle_tank_id===row.request.p_vehicle_tank_id).reduce((n,r)=>n+Number(r.request.p_quantity_liters),0);
+   if(!Number.isFinite(capacity)||!Number.isFinite(used)||used+row.request.p_quantity_liters>capacity+1e-8){fail('Tank kapasitesi aşılır.');return}
+   store.add({key:queueKey(row.owner,row.id),value:row});
+  };
+  tx.oncomplete=()=>{db.close();resolve()};
+  tx.onabort=tx.onerror=()=>{db.close();reject(failure??tx.error??Error('Yerel kayıt doğrulanamadı.'))};
+ });
+}
