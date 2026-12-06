@@ -7,3 +7,22 @@
 /* Compact field layout; keep primary controls large and status details available. */
 .milk-pagehead{align-items:center;flex-wrap:nowrap;gap:8px;margin-bottom:12px}.milk-pagehead h1{margin:0;font-size:26px}.milk-refresh{display:flex;align-items:center;gap:5px;white-space:nowrap;padding:10px 12px}.milk-status{background:#fff;border:1px solid #dce5ec;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:14px}.milk-status-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.milk-status-dot{width:10px;height:10px;flex:none;border-radius:50%;background:#a56a16}.milk-status-dot.connected{background:#176b68}.milk-status-count{margin-left:auto;font-size:13px;color:#526b81}.milk-status-row button{padding:7px 10px;font-size:13px}.milk-status-details{margin-top:5px;font-size:12px;color:#526b81}.milk-status-details summary{cursor:pointer;min-height:24px;line-height:24px}.milk-status-details p{margin:6px 0}.milk-status-warning{color:#a12d26;margin:8px 0 0;font-size:13px}.milk-run-panel{margin-bottom:16px}.milk-run-head{display:flex;gap:10px;align-items:center}.milk-run-head h2{font-size:21px;margin:0}.milk-run-head p{margin:4px 0 0;color:#526b81;font-size:13px}.milk-run-total{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 6px}.milk-run-total span{font-size:14px}.milk-run-total strong{font-size:20px}.milk-search-wrap,.milk-search-open{margin-top:12px}
 @media(max-width:760px){.milk-pagehead h1{font-size:22px}.milk-pagehead{margin-bottom:9px}.milk-status{padding:8px 10px;margin-bottom:10px}.milk-run-panel{padding:12px}.milk-run-head h2{font-size:20px}.milk-run-total{margin:10px 0 4px}.milk-run-total strong{font-size:18px}.milk-run-panel .field-step-label{margin:9px 0 6px}.milk-run-panel .field-tanks{margin-bottom:8px}.milk-run-panel .milk-desktop-action{display:none}.milk-search-wrap{margin-top:0}.milk-search-open{margin-top:8px}.milk-status-details:not([open]){margin-top:1px}}
+
+/* Field collection summary, adapted from the original milk collection interface. */
+.field-summary{background:linear-gradient(145deg,#172a45,#0f1f36);color:#fff;border-radius:14px;padding:14px;margin:0 0 12px}
+.field-summary-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.field-summary-head small{color:#fbbf24;font-weight:800;font-size:11px;letter-spacing:.3px}
+.field-summary-head p{color:#cbd5e1;font-size:13px;margin:5px 0}
+.field-plate{display:flex;align-items:stretch;background:white;border:1px solid #cbd5e1;border-radius:6px;color:#172a45;overflow:hidden}
+.field-plate span{display:grid;place-items:center;background:#1d4ed8;color:white;font-size:10px;padding:4px}
+.field-plate b{font-size:14px;padding:6px 8px}
+.field-summary-metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 0;border-bottom:1px solid #ffffff26;margin-bottom:12px}
+.field-summary-metrics small{display:block;color:#cbd5e1;font-size:10px;font-weight:700}
+.field-summary-metrics strong{display:block;font-size:23px;color:white;margin-top:4px;overflow-wrap:anywhere}
+.field-summary-metrics>div:first-child strong{color:#fbbf24}
+.field-summary .field-tanks{margin-bottom:0;grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}
+.field-summary .field-tank{background:#ffffff0e;color:white;border:1px solid #ffffff30;min-height:98px}
+.field-summary .field-tank.chosen{background:#fbbf2426;border:2px solid #fbbf24;color:#fbbf24}
+.field-summary .field-tank-meter{background:#ffffff26}
+.field-summary .field-tank-meter>span{background:#fbbf24}
+@media(max-width:760px){.field-summary{padding:10px}.field-summary-metrics strong{font-size:20px}.field-summary .field-tanks{grid-template-columns:repeat(auto-fit,minmax(90px,1fr))}}
