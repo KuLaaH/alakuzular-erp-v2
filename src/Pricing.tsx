@@ -1,7 +1,7 @@
 import DayPicker from './DayPicker';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {RefreshCw,Save,Plus,ChevronDown,Pencil} from 'lucide-react';
+import {RefreshCw,Save,Plus,ChevronDown,Pencil,History} from 'lucide-react';
 type Group={id:string;code:string;name:string;description:string|null;is_active:boolean};
 type Producer={id:string;account_code:string;full_name:string;group_id:string|null;is_active:boolean};
 type Price={id:string;effective_from:string;price_per_liter:number|null;notes:string|null;group_id?:string;producer_id?:string};
@@ -12,11 +12,12 @@ const money=(v:number|null)=>v===null?'Özel fiyat kaldırıldı':Number(v).toLo
 async function all<T>(db:SupabaseClient,table:string,cols:string):Promise<T[]>{const out:T[]=[];for(let i=0;;i+=500){const {data,error}=await db.from(table).select(cols).order('id').range(i,i+499);if(error)throw error;out.push(...(data??[]) as T[]);if(!data||data.length<500)return out}}
 export default function Pricing({db,permissions}:{db:SupabaseClient;permissions:string[]}){
  const view=permissions.includes('prices.view')||permissions.includes('prices.manage'),manage=permissions.includes('prices.manage'),groupManage=permissions.includes('groups.manage');
+ const [retroOpen,setRetroOpen]=useState(false),[retroBusy,setRetroBusy]=useState(false);
  const [loaded,setLoaded]=useState(false);
  const [editing,setEditing]=useState(false),[search,setSearch]=useState(''),[showAll,setShowAll]=useState(false);
  const [tab,T]=useState<Scope|'groups'>(view?'general':'groups'),[groups,G]=useState<Group[]>([]),[producers,P]=useState<Producer[]>([]),[history,H]=useState<Record<Scope,Price[]>>({general:[],group:[],producer:[]}),[target,A]=useState(''),[date,D]=useState(today),[price,V]=useState(''),[notes,N]=useState(''),[remove,X]=useState(false),[confirm,C]=useState(false),[busy,B]=useState(false),[loading,L]=useState(true),[error,E]=useState(''),[message,M]=useState(''),[reload,R]=useState(0),[groupForm,F]=useState<Group|null>(null);
  useEffect(()=>{let live=true;L(true);setLoaded(false);E('');async function load(){try{const [g,p,a,b,c]=await Promise.all([all<Group>(db,'producer_groups','id,code,name,description,is_active'),view?all<Producer>(db,'producers','id,account_code,full_name,group_id,is_active'):Promise.resolve([]),view?all<Price>(db,tables.general,'id,effective_from,price_per_liter,notes'):Promise.resolve([]),view?all<Price>(db,tables.group,'id,group_id,effective_from,price_per_liter,notes'):Promise.resolve([]),view?all<Price>(db,tables.producer,'id,producer_id,effective_from,price_per_liter,notes'):Promise.resolve([])]);if(live){G(g);P(p);H({general:a,group:b,producer:c});setLoaded(true)}}catch{if(live){E('Grup veya fiyat kayıtları alınamadı. Yetki ve bağlantıyı kontrol edin.');G([]);P([]);H({general:[],group:[],producer:[]})}}finally{if(live)L(false)}}void load();return()=>{live=false}},[db,view,reload]);
- function reset(){setEditing(false);setShowAll(false);setSearch('');D(today());A('');V('');N('');X(false);C(false);E('');M('');F(null)}
+ function reset(){setRetroOpen(false);setEditing(false);setShowAll(false);setSearch('');D(today());A('');V('');N('');X(false);C(false);E('');M('');F(null)}
  const scoped=tab==='groups'?[]:history[tab].filter(r=>tab==='general'||!target||(tab==='group'?r.group_id:r.producer_id)===target).sort((a,b)=>b.effective_from.localeCompare(a.effective_from));
  const latest=(scope:Scope,id?:string)=>history[scope].filter(r=>r.effective_from<=today()&&(scope==='general'||(scope==='group'?r.group_id:r.producer_id)===id)).sort((a,b)=>b.effective_from.localeCompare(a.effective_from))[0];
  const effective=producers.filter(p=>p.is_active).map(p=>{const personal=latest('producer',p.id),g=latest('group',p.group_id??''),general=latest('general');return {p,record:personal?.price_per_liter!=null?personal:g??general,source:personal?.price_per_liter!=null?'Müstahsil':g?'Grup':'Genel'}});
@@ -34,8 +35,8 @@ export default function Pricing({db,permissions}:{db:SupabaseClient;permissions:
  const preview=effective.filter(x=>norm(x.p.full_name+' '+x.p.account_code).includes(norm(search.trim())));
  const validPrice=/^\d+(?:[.,]\d{1,4})?$/.test(price)&&Number(price.replace(',','.'))>0&&Number(price.replace(',','.'))<100000000;
  const removing=tab==='producer'&&remove;
- function selectTarget(id:string){A(id);setEditing(false);setShowAll(false);V('');N('');X(false);C(false);D(today());E('');M('')}
- function openEditor(){V('');N('');X(false);C(false);D(today());setEditing(true);M('');E('')}
+ function selectTarget(id:string){setRetroOpen(false);A(id);setEditing(false);setShowAll(false);V('');N('');X(false);C(false);D(today());E('');M('')}
+ function openEditor(){setRetroOpen(false);V('');N('');X(false);C(false);D(today());setEditing(true);M('');E('')}
  return <div className="pricing-page"><style>{`
  .pricing-page{max-width:1120px;margin:0 auto;display:grid;gap:14px}
  .pricing-page .pagehead{margin:0;align-items:center;flex-wrap:nowrap}
@@ -86,8 +87,8 @@ export default function Pricing({db,permissions}:{db:SupabaseClient;permissions:
  .pricing-page .price-save{min-height:48px!important}
  }
  `}</style>
- <div className="pagehead"><h1>Süt fiyatları</h1><button className="secondary" disabled={busy||loading} onClick={()=>R(x=>x+1)}><RefreshCw size={16}/> Yenile</button></div>
- <div className="pricing-tabs" aria-label="Fiyatlandırma bölümleri">{(view?(['general','group','producer','groups'] as const):(['groups'] as const)).map(t=><button type="button" key={t} aria-pressed={tab===t} className={tab===t?'':'secondary'} disabled={busy} onClick={()=>{if(tab!==t){T(t);reset()}}}>{names[t]}</button>)}</div>
+ <div className="pagehead"><h1>Süt fiyatları</h1><button className="secondary" disabled={busy||loading||retroBusy} onClick={()=>R(x=>x+1)}><RefreshCw size={16}/> Yenile</button></div>
+ <div className="pricing-tabs" aria-label="Fiyatlandırma bölümleri">{(view?(['general','group','producer','groups'] as const):(['groups'] as const)).map(t=><button type="button" key={t} aria-pressed={tab===t} className={tab===t?'':'secondary'} disabled={busy||retroBusy} onClick={()=>{if(tab!==t){T(t);reset()}}}>{names[t]}</button>)}</div>
  {error&&<p className="error" role="alert" style={{margin:0}}>{error}</p>}{message&&<p role="status" style={{margin:0,background:'#e3f4ec',color:'#086557',padding:12,borderRadius:10}}>{message}</p>}
  {loading?<section className="panel">Yükleniyor…</section>:!loaded?<section className="panel">Fiyat ve grup bilgileri görüntülenemiyor. Yenile düğmesiyle tekrar deneyin.</section>:tab==='groups'?<section className="panel">
  <div className="pagehead"><h2 style={{margin:0}}>Müstahsil grupları</h2>{groupManage&&<button disabled={busy} onClick={()=>F({id:'',code:'',name:'',description:null,is_active:true})}><Plus size={16}/> Yeni grup</button>}</div>
@@ -96,8 +97,8 @@ export default function Pricing({db,permissions}:{db:SupabaseClient;permissions:
  {!groups.length&&<p>Grup bulunamadı.</p>}<p className="muted">Grubu pasife almak mevcut üyeliği veya eski fiyatları otomatik değiştirmez.</p></section>:<>
  <section className="panel">
  <h2 className="pricing-title">{names[tab]}</h2>
- {tab!=='general'&&<label className="pricing-target">{tab==='group'?'Grup seçin':'Müstahsil seçin'}<select value={target} disabled={busy} onChange={e=>selectTarget(e.target.value)}><option value="">{tab==='group'?'Grup seçiniz':'Müstahsil seçiniz'}</option>{tab==='group'?groups.map(g=><option key={g.id} value={g.id}>{g.name} — {g.code}{g.is_active?'':' (Pasif)'}</option>):producers.map(p=><option key={p.id} value={p.id}>{p.full_name} — {p.account_code}{p.is_active?'':' (Pasif)'}</option>)}</select></label>}
- {ready&&<div className="price-overview"><div><small>Bugünkü geçerli fiyat</small><strong>{current?money(current.price_per_liter):'Tanımlı değil'}</strong>{current&&<p>{currentSource} · {dateLabel(current.effective_from)} tarihinden itibaren</p>}</div>{manage&&!editing&&<button type="button" disabled={busy} onClick={openEditor}><Pencil size={17}/> Fiyat değiştir</button>}</div>}
+ {tab!=='general'&&<label className="pricing-target">{tab==='group'?'Grup seçin':'Müstahsil seçin'}<select value={target} disabled={busy||retroBusy} onChange={e=>selectTarget(e.target.value)}><option value="">{tab==='group'?'Grup seçiniz':'Müstahsil seçiniz'}</option>{tab==='group'?groups.map(g=><option key={g.id} value={g.id}>{g.name} — {g.code}{g.is_active?'':' (Pasif)'}</option>):producers.map(p=><option key={p.id} value={p.id}>{p.full_name} — {p.account_code}{p.is_active?'':' (Pasif)'}</option>)}</select></label>}
+ {ready&&<div className="price-overview"><div><small>Bugünkü geçerli fiyat</small><strong>{current?money(current.price_per_liter):'Tanımlı değil'}</strong>{current&&<p>{currentSource} · {dateLabel(current.effective_from)} tarihinden itibaren</p>}</div>{manage&&!editing&&<button type="button" disabled={busy||retroBusy} onClick={openEditor}><Pencil size={17}/> Fiyat değiştir</button>}</div>}
  {manage&&editing&&ready&&<form className="pricing-form" onSubmit={e=>{e.preventDefault();void save()}}>
  <h3>Yeni fiyat belirle</h3>
  {tab==='producer'&&<label className="pricing-check"><input type="checkbox" checked={remove} disabled={busy} onChange={e=>{X(e.target.checked);C(false)}}/> Özel fiyatı kaldır, grup/genel fiyata dön</label>}
@@ -106,10 +107,51 @@ export default function Pricing({db,permissions}:{db:SupabaseClient;permissions:
  <div className="price-confirm"><label className="pricing-check"><input type="checkbox" disabled={busy||(!removing&&!validPrice)} checked={confirm} onChange={e=>C(e.target.checked)}/><span>{tab==='general'?'Genel fiyat':tab==='group'?selectedGroup?.name:selectedProducer?.full_name} için {dateLabel(date)} tarihinden itibaren {removing?'özel fiyatın kaldırılmasını':validPrice?money(Number(price.replace(',','.')))+' uygulanmasını':'yeni fiyatın uygulanmasını'} onaylıyorum.</span></label></div>
  <div className="price-actions"><button className="price-save" disabled={busy||!confirm||(!removing&&!validPrice)}><Save size={17}/> {busy?'Kaydediliyor…':'Fiyatı kaydet'}</button><button type="button" className="secondary" disabled={busy} onClick={()=>{setEditing(false);C(false)}}>Vazgeç</button></div></form>}
  </section>
- <section className="panel"><h2 className="pricing-title">Fiyat geçmişi</h2>
+ {ready&&manage&&permissions.includes('accounts.manage')&&<section className="panel">
+ <button type="button" className="secondary price-more" style={{marginTop:0,justifyContent:'flex-start'}} disabled={busy||retroBusy} aria-expanded={retroOpen} onClick={()=>{setEditing(false);setRetroOpen(v=>!v);C(false)}}><History size={18}/> Geçmiş dönem fiyatını düzelt <ChevronDown size={16} style={{marginLeft:'auto',transform:retroOpen?'rotate(180deg)':undefined}}/></button>
+ {retroOpen&&<PeriodPriceForm key={tab+':'+target} db={db} scope={tab} target={tab==='general'?null:target} targetName={tab==='general'?'Tüm müstahsiller':tab==='group'?selectedGroup?.name??'Grup':selectedProducer?.full_name??'Müstahsil'} onBusy={setRetroBusy}/>}
+ </section>}
+  <section className="panel"><h2 className="pricing-title">Fiyat geçmişi</h2>
  <div className="price-list">{(showAll?scoped:scoped.slice(0,5)).map(r=>{const status=r.effective_from>today()?'Planlandı':latest(tab,tab==='group'?r.group_id:r.producer_id)?.id===r.id?'Yürürlükte':'Geçmiş';return <div className="price-row" key={r.id}><div><strong>{tab==='general'?dateLabel(r.effective_from):tab==='group'?groups.find(g=>g.id===r.group_id)?.name??'—':producers.find(p=>p.id===r.producer_id)?.full_name??'—'}</strong>{tab!=='general'&&<small>{dateLabel(r.effective_from)}</small>}<span className={'price-status '+(status==='Yürürlükte'?'current':status==='Planlandı'?'future':'')}>{status}</span></div><div><strong>{money(r.price_per_liter)}</strong></div>{r.notes&&<p className="price-notes">{r.notes}</p>}</div>})}</div>{!scoped.length&&<p>Fiyat kaydı bulunamadı.</p>}
  {scoped.length>5&&<button className="secondary price-more" onClick={()=>setShowAll(v=>!v)}><ChevronDown size={16} style={{transform:showAll?'rotate(180deg)':undefined}}/>{showAll?'Daha az göster':'Tüm fiyat geçmişi ('+scoped.length+')'}</button>}</section>
  <details className="panel"><summary>Müstahsillerin bugünkü fiyatları ({effective.length})</summary><p className="muted">Mevcut grup üyeliğine göre ön izlemedir. Kesin hakediş, süt kaydının tarihsel fiyatına göre hesaplanır.</p><label>Müstahsil ara<input placeholder="Ad soyad veya hesap kodu" value={search} onChange={e=>setSearch(e.target.value)}/></label><div className="price-list pricing-preview-scroll">{preview.map(x=><div className="price-row" key={x.p.id}><div><strong>{x.p.full_name}</strong><small>{x.p.account_code} · {x.record?x.source:'Tanımsız'}</small></div><div><strong>{x.record?money(x.record.price_per_liter):'—'}</strong></div></div>)}{!preview.length&&<p>Müstahsil bulunamadı.</p>}</div></details>
  </>}
+ </div>
+}
+
+type PeriodPreview={producer_count:number;record_count:number;total_liters:number;old_earnings:number;new_earnings:number;total_difference:number;preview_token:string};
+type PeriodBatch={id:string;start_date:string;end_date:string;new_price_per_liter:number;affected_records:number;total_difference:number;notes:string};
+const monthEnd=(month:string)=>{const d=new Date(month+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);d.setUTCDate(0);return d.toISOString().slice(0,10)};
+const monthLimit=(month:string)=>monthEnd(month)<today()?monthEnd(month):today();
+const lira=(v:number)=>Number(v).toLocaleString('tr-TR',{style:'currency',currency:'TRY'});
+const qty=(v:number)=>Number(v).toLocaleString('tr-TR',{maximumFractionDigits:3});
+const trDate=(v:string)=>v.split('-').reverse().join('.');
+function PeriodPriceForm({db,scope,target,targetName,onBusy}:{db:SupabaseClient;scope:Scope;target:string|null;targetName:string;onBusy:(v:boolean)=>void}){
+ const [month,setMonth]=useState(()=>today().slice(0,7)),[start,setStart]=useState(()=>today().slice(0,7)+'-01'),[end,setEnd]=useState(today),[price,setPrice]=useState(''),[note,setNote]=useState(''),[preview,setPreview]=useState<PeriodPreview|null>(null),[request,setRequest]=useState(''),[checked,setChecked]=useState(false),[synced,setSynced]=useState(false),[busy,setBusy]=useState(false),[attempted,setAttempted]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[batches,setBatches]=useState<PeriodBatch[]>([]),[historyError,setHistoryError]=useState(false),[refresh,setRefresh]=useState(0);
+ const lock=useRef(false);
+ useEffect(()=>{let live=true;setHistoryError(false);let q=db.from('milk_price_adjustment_batches').select('id,start_date,end_date,new_price_per_liter,affected_records,total_difference,notes').eq('scope',scope);if(scope!=='general')q=q.eq(scope==='group'?'group_id':'producer_id',target);void(async()=>{try{const r=await q.order('created_at',{ascending:false}).limit(20);if(r.error)throw r.error;if(live)setBatches((r.data??[]) as PeriodBatch[])}catch{if(live)setHistoryError(true)}})();return()=>{live=false}},[db,scope,target,refresh]);
+ const amount=Number(price.trim().replace(',','.')),valid=(scope==='general'||!!target)&&/^\d+(?:[.,]\d{1,4})?$/.test(price.trim())&&amount>0&&amount<100000&&!!start&&!!end&&start<=end&&end<=today()&&start.slice(0,7)===month&&end.slice(0,7)===month;
+ const params={p_scope:scope,p_target_id:target,p_start_date:start,p_end_date:end,p_new_price:amount};
+ function invalidate(){setPreview(null);setRequest('');setChecked(false);setSynced(false);setError('');setNotice('')}
+ function change(fn:()=>void){if(busy||attempted)return;fn();invalidate()}
+ async function calculate(){if(!valid||lock.current||attempted)return;lock.current=true;setBusy(true);onBusy(true);invalidate();try{const r=await db.rpc('preview_period_price_adjustment',params);const v=r.data?.[0];if(r.error||!v||typeof v.preview_token!=='string')throw Error(r.error?.message??'Ön izleme alınamadı.');setPreview(v);setRequest(crypto.randomUUID())}catch(e){setError(e instanceof Error?e.message:'Fark hesaplanamadı.')}finally{lock.current=false;setBusy(false);onBusy(false)}}
+ async function apply(){if(!valid||!preview||!request||!checked||!synced||!note.trim()||Number(preview.record_count)<=0||lock.current)return;lock.current=true;setBusy(true);setAttempted(true);onBusy(true);setError('');try{const r=await db.rpc('apply_period_price_adjustment',{...params,p_request_id:request,p_preview_token:preview.preview_token,p_notes:note.trim()});if(r.error||typeof r.data!=='string')throw Error(r.error?.message??'Kayıt doğrulanamadı.');setPreview(null);setRequest('');setChecked(false);setSynced(false);setAttempted(false);setNote('');setNotice('Geçmiş dönem fiyatı güncellendi. Hakedişler yeniden hesaplandı.');setRefresh(x=>x+1);onBusy(false)}catch(e){setError((e instanceof Error?e.message:'İşlem başarısız.')+' Aynı işlemi tekrar deneyin veya hesapları yenileyip sonucu kontrol edin.')}finally{setBusy(false);lock.current=false}}
+ return <div className="pricing-form">
+ <h3>{targetName}</h3>
+ <p className="muted" style={{margin:0}}>{scope==='general'?'Seçilen dönemdeki tüm aktif süt kayıtlarına aynı yeni fiyat uygulanır. Grup ve özel fiyatlar da dâhildir.':scope==='group'?'Sütün alındığı tarihteki grup esas alınır. Özel müstahsil fiyatları ve tekil düzeltmeler korunur.':'Seçilen müstahsilin bu dönemdeki sütlerine yeni fiyat uygulanır.'} Gelecekteki fiyat tarifesi ve yapılmış ödemeler değişmez.</p>
+ {error&&<p className="error" role="alert">{error}</p>}{notice&&<p role="status" style={{background:'#e3f4ec',padding:12,borderRadius:8,color:'#086557'}}>{notice}</p>}
+ <fieldset disabled={busy||attempted} style={{border:0,padding:0,margin:0,display:'grid',gap:12}}>
+ <label>Dönem (ay)<input type="month" min="2000-01" max={today().slice(0,7)} value={month} onChange={e=>{const m=e.target.value;if(/^\d{4}-\d{2}$/.test(m)&&m<=today().slice(0,7)&&m>='2000-01')change(()=>{setMonth(m);setStart(m+'-01');setEnd(monthLimit(m))})}}/></label>
+ <div className="pricing-fields"><label>Başlangıç tarihi<input type="date" min={month+'-01'} max={end} value={start} onChange={e=>change(()=>setStart(e.target.value))}/></label><label>Bitiş tarihi<input type="date" min={start} max={monthLimit(month)} value={end} onChange={e=>change(()=>setEnd(e.target.value))}/></label></div>
+ <label>Yeni litre fiyatı<span className="price-input"><input inputMode="decimal" placeholder="0,00" value={price} onChange={e=>change(()=>setPrice(e.target.value))}/><span>TL/L</span></span></label>
+ <button type="button" disabled={!valid||busy} onClick={()=>void calculate()}>{busy?'Hesaplanıyor…':'Fiyat farkını hesapla'}</button></fieldset>
+ {preview&&<div className="price-confirm" style={{display:'grid',gap:10}}><h3>Fiyat farkı ön izlemesi</h3><small>{trDate(start)} – {trDate(end)} · {money(amount)}</small><div>{qty(preview.producer_count)} müstahsil · {qty(preview.record_count)} değişecek süt kaydı · {qty(preview.total_liters)} L</div><div className="price-row"><div>Eski hakediş</div><div><strong>{lira(preview.old_earnings)}</strong></div></div><div className="price-row"><div>Yeni hakediş</div><div><strong>{lira(preview.new_earnings)}</strong></div></div><div className="price-row"><strong>Toplam fark</strong><strong style={{color:Number(preview.total_difference)<0?'#9f2925':'#086557',textAlign:'right'}}>{lira(preview.total_difference)}</strong></div>
+ {Number(preview.record_count)<=0?<p>Değişecek kayıt bulunamadı.</p>:<>
+ <label>Değişiklik nedeni<input disabled={busy||attempted} value={note} onChange={e=>{setNote(e.target.value);setChecked(false)}} placeholder="Örn. Ay sonu kesin fiyatı"/></label>
+ <label className="pricing-check"><input type="checkbox" disabled={busy||attempted} checked={synced} onChange={e=>{setSynced(e.target.checked);setChecked(false)}}/> Bu döneme ait çevrimdışı süt kayıtlarının gönderildiğini kontrol ettim.</label>
+ <label className="pricing-check"><input type="checkbox" disabled={busy||attempted||!synced||!note.trim()} checked={checked} onChange={e=>setChecked(e.target.checked)}/> Tarih aralığını, müstahsilleri ve toplam fiyat farkını onaylıyorum.</label>
+ <button type="button" className="price-save" disabled={busy||!checked||!synced||!note.trim()} onClick={()=>void apply()}><Save size={17}/>{busy?'Kaydediliyor…':attempted?'Aynı işlemi tekrar dene':'Fiyat farkını uygula'}</button>
+ {attempted&&<button type="button" className="secondary" disabled={busy} onClick={()=>{setAttempted(false);invalidate();setRefresh(x=>x+1);onBusy(false)}}>İşlemi bırak ve geçmişi yenile</button>}</>}</div>}
+ <details><summary>Geçmiş dönem düzeltmeleri ({batches.length})</summary>{historyError?<p>İşlem geçmişi alınamadı.</p>:!batches.length?<p>Henüz geçmiş dönem düzeltmesi yok.</p>:batches.map(b=><div className="price-row" key={b.id}><div><strong>{trDate(b.start_date)} – {trDate(b.end_date)}</strong><small>{qty(b.affected_records)} süt kaydı · {b.notes}</small></div><div><strong>{money(b.new_price_per_liter)}</strong><small>Fark: {lira(b.total_difference)}</small></div></div>)}</details>
  </div>
 }
