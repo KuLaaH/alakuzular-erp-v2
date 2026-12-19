@@ -34,3 +34,17 @@ export async function enqueueNew(row:QueuedMilk,serverItems:{client_record_id:st
   tx.onabort=tx.onerror=()=>{db.close();reject(failure??tx.error??Error('Yerel kayıt doğrulanamadı.'))};
  });
 }
+
+export type PendingLocation={id:string;owner:string;producerId:string;producerName:string;coordinates:import('./ProducerLocation').Coordinates;issue?:string};
+const locKey=(owner:string,id:string)=>'location-queue:'+owner+':'+id;
+export async function enqueueLocation(row:PendingLocation){await put(locKey(row.owner,row.producerId),row)}
+export async function listLocations(owner:string){const prefix='location-queue:'+owner+':';const all=await transaction<Stored[]>('readonly',s=>s.getAll(IDBKeyRange.bound(prefix,prefix+'\uffff')));return all.map(r=>r.value as PendingLocation)}
+export async function finishLocation(row:PendingLocation,coordinates:import('./ProducerLocation').Coordinates){
+ const db=await openDB();
+ return new Promise<void>((resolve,reject)=>{
+  const tx=db.transaction('records','readwrite'),s=tx.objectStore('records'),key=locKey(row.owner,row.producerId),req=s.get(key);
+  req.onsuccess=()=>{if(req.result?.value?.id!==row.id)return;const snap=s.get('snapshot:'+row.owner);snap.onsuccess=()=>{const old=snap.result?.value;if(old&&Array.isArray(old.directory)){s.put({key:'snapshot:'+row.owner,value:{...old,directory:old.directory.map((p:{id:string})=>p.id===row.producerId?{...p,...coordinates}:p)}})}s.delete(key)}};
+  tx.oncomplete=()=>{db.close();resolve()};tx.onabort=tx.onerror=()=>{db.close();reject(tx.error??Error('Konum eşitleme hatası'))};
+ });
+}
+export async function discardLocation(row:PendingLocation){await remove(locKey(row.owner,row.producerId))}
