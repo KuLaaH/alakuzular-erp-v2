@@ -1,5 +1,5 @@
-import {useEffect,useState,useRef} from 'react';
-import {Pause,Play} from 'lucide-react';
+import {useEffect,useRef} from 'react';
+
 const farm=`<svg class="ak-land" viewBox="0 0 600 405" aria-hidden="true">
 <defs><linearGradient id="ak-metal" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="#f0faf9"/><stop offset="1" stop-color="#85b4b7"/></linearGradient><g id="ak-tree"><path stroke="#456452" stroke-width="5" d="M0 0v-34"/><ellipse cy="-44" rx="13" ry="37" fill="#13796a"/><ellipse cx="-4" cy="-49" rx="8" ry="29" fill="#419b76"/></g><path id="ak-blade" d="M454 171L450 118L459 106L462 121L459 171Z" fill="white"/></defs>
 <circle cx="480" cy="93" r="63" fill="#fff4bc"/><circle cx="480" cy="93" r="76" fill="#fff7ce55"/>
@@ -21,18 +21,10 @@ export const farmCSS=`
 .ak-truck{animation:akDrive 16s linear -7s infinite}
 .ak-cloud{animation:akFloat 12s ease-in-out infinite alternate}
 .ak-mill{transform-origin:457px 171px;animation:akSpin 10s linear infinite}
-.ak-stop .ak-farm *{animation-play-state:paused!important}
-.ak-switch{display:inline-grid!important;place-items:center;width:36px;height:36px;min-width:36px;padding:0!important;border-radius:50%;background:white;color:#095849;border:1px solid #d3e8df;cursor:pointer;z-index:2}
+@media(prefers-reduced-motion:reduce){.ak-farm *{animation:none!important}.ak-truck{transform:translateX(340px)}}
 @keyframes akDrive{from{transform:translateX(-165px)}to{transform:translateX(610px)}}
 @keyframes akFloat{to{transform:translateX(60px)}}
 @keyframes akSpin{to{transform:rotate(360deg)}}`;
-function paused(){try{const v=localStorage.getItem('ak.motion');if(v)return v==='off'}catch{}return matchMedia('(prefers-reduced-motion: reduce)').matches}
-export function Motion(){
- const [off,set]=useState(paused);
- useEffect(()=>{document.documentElement.classList.toggle('ak-stop',off)},[off]);
- const label=off?'Hareketleri aç':'Hareketleri durdur';
- return <button type="button" title={label} aria-label={label} className="ak-switch" onClick={()=>{try{localStorage.setItem('ak.motion',off?'on':'off')}catch{}set(!off)}}>{off?<Play size={16}/>:<Pause size={16}/>}</button>
-}
 export function Farm(){return <div className="ak-farm" aria-hidden="true" dangerouslySetInnerHTML={{__html:farm}}/>}
 export function Tank({percent}:{percent:number}){
  if(!Number.isFinite(percent))return null;
@@ -42,11 +34,11 @@ export function Liters({value,text}:{value:number|null;text:string}){
  const node=useRef<HTMLSpanElement>(null);
  useEffect(()=>{
  const el=node.current;
- if(!el||!value||value<1||paused())return;
+ if(!el||!value||value<1||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  const amount=value;const start=performance.now();let id=0;
  function tick(now:number){if(!el||!value)return;
  const k=Math.min(1,Math.max(0,(now-start)/650));
- if(k===1||document.documentElement.classList.contains('ak-stop')){el.textContent=text;return}
+ if(k===1){el.textContent=text;return}
  el.textContent=Math.floor(amount*(1-(1-k)**3)).toLocaleString('tr-TR');id=requestAnimationFrame(tick)}
  id=requestAnimationFrame(tick);return()=>{cancelAnimationFrame(id);el.textContent=text}
  },[value,text]);
