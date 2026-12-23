@@ -13,7 +13,7 @@ type Output={id:string;product_id:string;quantity:number;output_date:string;outp
 const fmt=(n:number)=>Number(n).toLocaleString('tr-TR',{maximumFractionDigits:3});
 const day=()=>new Date(Date.now()-2*3600000).toISOString().slice(0,10);
 const shift=(s:string)=>s==='MORNING'?'Sabah':'Akşam';
-export default function DailyProduction({db,permissions}:{db:SupabaseClient;permissions:string[]}){
+export default function DailyProduction({db,permissions,onQuality}:{onQuality?:()=>void;db:SupabaseClient;permissions:string[]}){
  const can=permissions.includes('production.create');
  const [products,P]=useState<Product[]>([]),[batches,B]=useState<Batch[]>([]),[outputs,O]=useState<Output[]>([]),[date,D]=useState(day),[selected,S]=useState(''),[values,V]=useState<Record<string,string>>({}),[request,R]=useState(''),[loading,L]=useState(true),[busy,U]=useState(false),[error,E]=useState(''),[message,M]=useState(''),[reload,Q]=useState(0),[attempted,A]=useState(false);
  const [mode,setMode]=useState<'start'|'pack'|null>(null),[open,setOpen]=useState<OpenBatch[]>([]),[openError,setOpenError]=useState('');
@@ -64,7 +64,7 @@ export default function DailyProduction({db,permissions}:{db:SupabaseClient;perm
  <table><thead><tr><th>Ürün</th><th>Sabah</th><th>Akşam</th><th>Adet</th></tr></thead>
  <tbody>{products.map(p=>{const rows=outputs.filter(o=>o.product_id===p.id),a=rows.filter(o=>o.output_shift==='MORNING').reduce((n,o)=>n+Number(o.quantity),0),b=rows.filter(o=>o.output_shift==='EVENING').reduce((n,o)=>n+Number(o.quantity),0);return <tr key={p.id}><td title={p.product_name}>{label(p.product_name)}</td><td>{fmt(a)}</td><td>{fmt(b)}</td><td><strong>{fmt(a+b)}</strong></td></tr>})}</tbody></table></>}
  </section></>}
- {can&&mode==='start'&&<ProductionStart db={db} onClose={()=>{setMode(null);Q(x=>x+1)}} onChanged={()=>{setMode(null);M('Mayalama başladı. Kullanılan süt stoktan düşüldü.');Q(x=>x+1)}}/>}
+ {can&&mode==='start'&&<ProductionStart db={db} onQuality={onQuality} onClose={()=>{setMode(null);Q(x=>x+1)}} onChanged={()=>{setMode(null);M('Mayalama başladı. Kullanılan süt stoktan düşüldü.');Q(x=>x+1)}}/>}
  {can&&mode==='pack'&&<Sheet title="Adet gir" busy={busy} close={closePack}>
  <div className="yp-body">
  {batches.length>1?<label>Dolum partisi<select disabled={busy||attempted} value={selected} onChange={e=>{if(!dirty||window.confirm('Parti değişirse girdiğiniz adetler temizlenecek. Devam edilsin mi?'))choose(e.target.value)}}>
