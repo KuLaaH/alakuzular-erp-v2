@@ -1,3 +1,4 @@
+import {Motion,Farm,farmCSS} from './DairyMotion';
 import type {Amounts} from './MilkDocument';
 import {useEffect,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -10,7 +11,7 @@ const styles=`
  
 button:disabled{opacity:.35;cursor:default}.top{gap:6px}.row b{text-align:right}nav{left:50%;transform:translateX(-50%)}.hero h2{max-width:70%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hero .total{font-size:34px}.pad{overflow-wrap:anywhere} .bars div{font-size:10px;min-width:0}.tabs{margin-top:10px}.pad summary{font-size:14px}.link{padding:6px}td,th{white-space:nowrap}table{font-size:clamp(11px,3.4vw,15px)}.card{overflow-x:auto}
 `;
-const land=`<svg class="land" viewBox="0 0 230 166" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><circle cx="170" cy="72" r="39" fill="#ffd78b"/><path fill="#72c9b8" d="M0 132Q58 109 101 81T230 70V166H0"/><path fill="#42ac93" d="M0 166Q72 76 230 86V166"/><path fill="#a6d995" d="M0 166Q105 99 230 105V166"/><g fill="#155d53"><path id="t" d="M66 118Q55 113 67 76Q79 113 66 118v9h-2z"/><use href="#t" x="15" y="-7"/><use href="#t" x="135" y="-18"/><use href="#t" x="149" y="-10"/></g><path fill="#f5e6c8" d="M106 125V93l21-18 21 18v32z"/><path fill="#efd3ab" d="M148 93h43v32h-43z"/><path fill="#d67848" d="M99 96l28-26h44l26 26h-51l-19-18-20 18z"/><path fill="#1b625b" d="M118 125v-23h18v23M156 101h9v10h-9zM174 101h9v10h-9z"/><path fill="#fff" d="M124 88h6v7h-6z"/><path fill="#65b57b" d="M0 166Q69 96 230 133V166"/><path fill="#298668" d="M60 166Q146 111 230 111V166"/><path fill="#bfdb89" d="M230 137Q174 135 116 166H98Q139 131 230 134"/><path fill="#155f57" d="M138 166Q171 144 230 145V166"/><path d="M65 47q6-4 10 2 3-7 10-6M91 31q4-3 8 1 3-5 8-4" stroke="#ccf1e9" fill="none" stroke-width="2"/></svg>`
+
 type Milk={day:string;morning:number|null;evening:number|null};
 type Sample={sample_date:string;shift:string;fat:number|null;protein:number|null;ph:number|null;conductivity:number|null;antibiotic:string|null};
 type Account={document?:Amounts;balance:number;average:number|null;pending:number;opening:number;earnings:number;movements:{date:string;type:string;method:string;amount:number}[]};
@@ -77,7 +78,7 @@ export default function ProducerPortal({db}:{db:SupabaseClient}){
  const period=<div className="row"><button className="link" disabled={busy||a.month==='2000-01-01'} aria-label="Önceki ay" onClick={()=>step(-1)}><ChevronLeft/></button><b>{title}</b><button className="link" disabled={busy||active} aria-label="Sonraki ay" onClick={()=>step(1)}><ChevronRight/></button></div>;
  const filter=<><div className="tabs">{[7,14,0].map(n=><button key={n} className={days===n?'on':''} onClick={()=>D(n)}>{n?'Son '+n+' gün':'Ay toplamı'}</button>)}</div><small>{short(rows[rows.length-1].day)} – {short(rows[0].day)}</small></>;
  const refresh=<button aria-label="Yenile" disabled={busy} onClick={()=>R(v=>v+1)}><RefreshCw size={18}/></button>;
- return <>{page===0?<><header><div className="row"><div className="brand"><Droplet/> Alakuzu</div><span className="badge">Müstahsil</span>{refresh}</div><div className="hero"><small>Hoş geldiniz</small><h2>{a.name}</h2><div className="total">{fmt(total(all))} <span>L</span></div><small>{title} · Ay toplamı</small></div><div dangerouslySetInnerHTML={{__html:land}}/></header>
+ return <>{page===0?<><header><div className="row"><div className="brand"><Droplet/> Alakuzu</div><span className="badge">Müstahsil</span><Motion/>{refresh}</div><div className="hero"><small>Hoş geldiniz</small><h2>{a.name}</h2><div className="total">{fmt(total(all))} <span>L</span></div><small>{title} · Ay toplamı</small></div><Farm/></header>
  <div className="wrap">{unread>0&&<button style={{display:'block',width:'100%',marginTop:12,background:'#fff0d9',color:'#7d400a',fontWeight:700,padding:14,borderRadius:12}} onClick={()=>go(2)}>{unread} yeni süt miktarı düzeltmesi · Gör ›</button>}<div className="actions">{[4,5,6,7].map(button)}</div><div className="row"><h2>Son 7 günün sütü</h2><button className="link" onClick={()=>go(4)}>Tümünü gör ›</button></div>{table(week)}<p className="note">— Bu vardiyada kayıt yok. İş günü 05.00’te başlar.</p></div></>:<div className="wrap">
  <div className="top"><button aria-label="Geri" onClick={()=>go(0)}><ChevronLeft/></button><h2 style={{flex:1}}>{keys[page]}</h2>{refresh}</div>
  {![3,7].includes(page)&&period}
@@ -98,5 +99,5 @@ export default function ProducerPortal({db}:{db:SupabaseClient}){
  {page===7&&<div className="card pad" style={{textAlign:'center'}}><h2>{a.name}</h2>{qr&&qr!=='error'?<img alt="Süt toplama QR kodu" src={qr} style={{width:'100%',maxWidth:310,display:'block',margin:'auto'}}/>:<p>{qr?'QR oluşturulamadı':'Hazırlanıyor…'}</p>}<b>{a.code}</b><p>Yalnızca süt toplama görevlisine gösterin.</p></div>}</div>}
  <nav>{[0,1,2,3].map(button)}</nav></>
  }
- return <div ref={node=>{if(node&&!node.shadowRoot)H(node.attachShadow({mode:'open'}))}}>{host&&createPortal(<><style>{styles}</style><div id="app">{data?render(data):<div className="pad">{error||'Kayıtlar yükleniyor…'}<div className="row"><button className="link" disabled={busy} onClick={()=>R(x=>x+1)}>Yenile</button>{exit}</div></div>}</div></>,host)}</div>
+ return <div ref={node=>{if(node&&!node.shadowRoot)H(node.attachShadow({mode:'open'}))}}>{host&&createPortal(<><style>{styles+farmCSS+'header .ak-farm{width:48%;max-width:230px}header .row{position:relative;z-index:2}header .hero{text-shadow:0 1px 4px #075953} :host-context(.ak-stop) .ak-farm *{animation-play-state:paused!important} @media(max-width:380px){header .row{gap:5px}header .badge{display:none}}'}</style><div id="app">{data?render(data):<div className="pad">{error||'Kayıtlar yükleniyor…'}<div className="row"><button className="link" disabled={busy} onClick={()=>R(x=>x+1)}>Yenile</button>{exit}</div></div>}</div></>,host)}</div>
 }

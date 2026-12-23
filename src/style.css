@@ -101,3 +101,35 @@ input,select,textarea{color:var(--erp-text);border:1px solid #cbd6e2;border-radi
 .producer-map-hint{display:flex;align-items:center;gap:8px;color:#657789;padding:14px 0;font-size:14px}.producer-map-footer{display:flex;gap:8px 16px;justify-content:space-between;flex-wrap:wrap;color:#657789;font-size:12px;border-top:1px solid #e4e9ee;padding-top:10px}.producer-map-footer a{color:#176b68}
 @media(max-width:1000px){.producer-map-layout{grid-template-columns:minmax(210px,285px) minmax(0,1fr)}}
 @media(max-width:760px){.producer-map-layout{grid-template-columns:minmax(0,1fr)}.producer-map-panel{grid-row:1}.producer-map-summary{gap:6px}.map-total{padding:10px 6px;min-height:74px;grid-template-columns:1fr;text-align:center;justify-items:center;gap:2px}.map-total svg{display:none}.map-total span{font-size:12px}.map-total strong{grid-column:1;font-size:24px}.producer-map-canvas{height:clamp(290px,48vh,440px)}.producer-map-list{max-height:310px}.producer-map-toolbar button{flex:1;padding:10px 7px;font-size:13px}.producer-map-selected>div{flex:1}.producer-map-selected button{flex-shrink:0}.producer-map-footer{font-size:11px}}
+
+:root{--erp-navy:#104c48;--erp-navy-deep:#082e32;--erp-text:#143b3a;--erp-muted:#506966;--erp-line:#d8e7e2;--erp-bg:#f1f7f5;--erp-shadow:0 5px 22px #0e504409}
+body{background:var(--erp-bg);font-family:system-ui,sans-serif}
+.login{margin:4vh auto;min-height:0;width:min(94%,1140px);grid-template-columns:1.15fr 1fr;border-radius:25px;overflow:hidden;box-shadow:0 18px 60px #12514b14}
+.login .intro{position:relative;background:linear-gradient(#95dfda,#ffefbd);color:#103d38;justify-content:flex-start;padding:36px 7% 65%;gap:18px}
+.intro .brand,.intro .brand small{color:inherit}.intro .ak-switch{position:absolute;top:38px;right:6%}
+.login .intro h1{margin:0;font-size:clamp(30px,3.5vw,46px);letter-spacing:-1.4px}
+.loginpanel form{gap:13px}.loginpanel p{margin:0}.loginpanel button,.loginpanel input{border-radius:13px}
+.loginpanel form>button{background:#007866;padding:16px}
+.shell .panel{border-radius:18px;box-shadow:var(--erp-shadow)}
+.shell>aside{background:linear-gradient(160deg,#134c47,#092c31)}
+.shell button:not(:disabled),.login button{transition:background-color .16s,box-shadow .16s,transform .14s}
+.shell button:not(:disabled):active,.login button:active{transform:scale(.975)}
+.ak-banner{position:relative;isolation:isolate;overflow:hidden;padding:24px 20px;border-radius:20px;background:linear-gradient(120deg,#064540 25%,#348f80 72%,#84ccc2);color:white;margin-bottom:16px}
+.ak-banner .ak-farm{width:235px;z-index:-1}
+.ak-banner h1{font-size:26px;margin:0 0 6px}.ak-banner p{margin:0}
+.ak-banner>div:first-child{width:calc(100% - 216px);overflow-wrap:anywhere}
+.ak-tank{position:relative;float:right;margin:0 0 5px 10px;width:51px;height:68px;border:3px solid #20867b;background:#a6dbd2;border-radius:16px;overflow:hidden;pointer-events:none}
+.ak-tank>div{position:absolute;bottom:0;width:100%;background:white;overflow:visible;transition:height .7s;animation:akFill .85s ease-out}
+.ak-tank>div[style*="height: 0%"]{visibility:hidden}
+.ak-tank svg{position:absolute;top:-5px;left:0;max-width:none;animation:akWave 3s linear infinite}
+.ak-tank:after{content:"";position:absolute;inset:8px auto 8px 5px;width:6px;background:repeating-linear-gradient(#137063 0 2px,transparent 2px 11px)}
+@keyframes akWave{to{transform:translateX(-40px)}}@keyframes akFill{from{height:0}}
+@keyframes akIn{from{opacity:.3;transform:translateY(5px)}}
+.content>.pagehead:first-child,.ak-banner,.erp-metrics>.panel,.loginpanel form{animation:akIn .32s ease-out}
+.ak-stop .ak-tank *{animation:none!important;transition:none!important}
+.ak-stop .shell button,.ak-stop .login button{transition:none;transform:none!important}
+.ak-stop .content>.pagehead,.ak-stop .ak-banner,.ak-stop .erp-metrics>.panel,.ak-stop .loginpanel form{animation:none}
+@media(max-width:800px){.login{grid-template-columns:1fr;max-width:490px;margin:12px auto}.login .intro{padding:16px 5% 120px;gap:12px}.intro .ak-switch{top:18px}.login .intro h1{font-size:26px;z-index:1}.intro .ak-farm{width:100%;height:136px}.intro .ak-land{position:absolute;bottom:0}.loginpanel{min-height:0;padding:22px}.loginpanel h2{font-size:24px}.loginpanel form{gap:11px}.loginpanel input{font-size:16px}.shell .user-avatar{display:none}.ak-banner .ak-farm{width:155px}.ak-banner>div:first-child{width:calc(100% - 125px)}.ak-banner{padding:16px}.ak-banner h1{font-size:21px}.ak-banner p{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.ak-banner,.erp-metrics>.panel,.loginpanel form,.content>.pagehead,.ak-tank>div{animation:none!important}}
+@media print{.ak-switch,.ak-farm,.ak-tank{display:none!important}}
+.ak-banner{min-height:145px}.ak-banner .ak-farm{width:222px}.ak-banner .ak-land{margin-bottom:-12px}.erp-overview progress{display:block;max-width:calc(100% - 66px)}@media(max-width:800px){.ak-banner{min-height:103px}.ak-banner .ak-farm{width:150px}.ak-banner .ak-land{margin-bottom:0}}
