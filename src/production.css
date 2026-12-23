@@ -1,0 +1,45 @@
+.yp{max-width:1000px;margin:auto}
+.yp-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+.yp-actions button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:6px;border-radius:16px;background:#12675f;color:white;padding:18px;text-align:left;font-size:17px}
+.yp-actions button+button{background:#23476b}
+.yp-actions button small{color:#fff;font-weight:400;font-size:13px}
+.yp .yp-actions button:disabled{opacity:1;background:#e2ebf1;color:#496072}
+.yp .yp-actions button:disabled small{color:inherit}
+.yp-ok,.yp-sum{background:#e2f5ee;padding:14px;color:#135947;border-radius:12px}
+.yp-sum,.yp-batch,.yp-tools,.yp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.yp-sum{margin:12px 0;font-variant-numeric:tabular-nums}
+.yp .yp-open{margin-bottom:16px}
+.yp-batch{padding:14px 0;border-top:1px solid #dfebed}
+.yp-batch:last-child{padding-bottom:0}
+.yp-batch small,.yp-sheet small{display:block;color:#50667a;font-weight:400;margin-top:5px;font-size:14px}
+.yp .yp-summary table{width:100%;min-width:0;table-layout:fixed;font-variant-numeric:tabular-nums}
+.yp .yp-summary :is(th,td){white-space:normal;overflow-wrap:anywhere;text-align:right;padding:12px 4px;font-size:14px}
+.yp .yp-summary :is(th,td):first-child{width:36%;text-align:left}
+body:has(.yp-sheet[open]){overflow:hidden}
+dialog.yp-sheet{border:0;padding:0;margin:auto;width:min(500px,96vw);max-width:100vw;max-height:96dvh;color:#17374b;border-radius:22px;background:white;box-shadow:0 20px 80px #0a1c3036;overflow:hidden}
+.yp-sheet::backdrop{background:rgba(10,30,44,.55)}
+.yp-inner{display:flex;flex-direction:column;max-height:94dvh}
+.yp-head,.yp-sheet footer{padding:14px 18px;flex:none;background:#f4f9f9}
+.yp-head h2{font-size:20px;margin:0}
+.yp-body{padding:14px 18px;overflow-y:auto;overscroll-behavior:contain;min-height:0}
+.yp-body p{margin:6px 0 10px;line-height:1.4}
+.yp-body fieldset{padding:0;margin:0;border:none}
+.yp-body .yp-line{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:10px;align-items:center;padding:8px 0;margin:0;font-size:16px}
+.yp-line label{margin:0;overflow-wrap:anywhere}
+.yp-body .yp-line input{margin:0;width:100%;font-size:19px;text-align:center;min-height:46px}
+.yp-body input[aria-invalid=true]{border-color:#b42318}
+.yp-tank{border-bottom:1px solid #e1e9ec;padding:6px 0 12px}
+.yp-body summary{cursor:pointer;padding:16px 0 6px}
+.yp-body textarea{width:100%}
+.yp-sheet footer:empty{display:none}
+.yp-sheet footer{padding-bottom:max(16px,env(safe-area-inset-bottom));max-height:45dvh;overflow:auto}
+.yp-sheet footer button{width:100%;margin-top:10px;min-height:48px;display:flex;justify-content:center;align-items:center;gap:8px}
+.yp-sheet footer .error{margin:0 0 8px;overflow-wrap:anywhere}
+@media(max-width:560px){
+ dialog.yp-sheet{width:100%;margin:auto 0 0;border-radius:22px 22px 0 0}
+ .yp-actions button{padding:14px 10px;font-size:15px}
+ .yp .yp-summary :is(th,td){font-size:13px;padding:10px 2px}
+ .yp .yp-summary :is(th,td):first-child{width:32%}
+ .yp-tools{width:100%}.yp-tools button{flex:1;padding:10px 8px}
+}
+@media(max-height:470px){.yp-inner{display:block;overflow:auto}.yp-body,.yp-sheet footer{overflow:visible;max-height:none}}

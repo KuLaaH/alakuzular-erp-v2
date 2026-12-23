@@ -1,18 +1,52 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 type Tank={tank_id:string;tank_name:string;approved_liters:number;production_allowed:boolean};
-type Batch={id:string;batch_number:number;business_date:string;shift:string;status:string;total_milk_liters:number;expected_output_date:string;expected_output_shift:string};
 type Request={id:string;items:{storage_tank_id:string;quantity_liters:number}[];notes:string|null};
 const fmt=(n:number)=>Number(n).toLocaleString('tr-TR',{maximumFractionDigits:3});
-const shift=(s:string)=>s==='MORNING'?'Sabah':'Akşam';
 const parse=(s:string)=>/^\d+(?:[.,]\d{1,3})?$/.test(s.trim())?Number(s.trim().replace(',','.')):NaN;
-export default function ProductionStart({db,onChanged}:{db:SupabaseClient;onChanged:()=>void}){
- const [tanks,T]=useState<Tank[]>([]),[batches,B]=useState<Batch[]>([]),[values,V]=useState<Record<string,string>>({}),[notes,N]=useState(''),[request,R]=useState<Request|null>(null),[busy,U]=useState(false),[loading,L]=useState(true),[error,E]=useState(''),[notice,M]=useState(''),[reload,Q]=useState(0);
+export default function ProductionStart({db,onChanged,onClose}:{db:SupabaseClient;onChanged:()=>void;onClose:()=>void}){
+ const [tanks,T]=useState<Tank[]>([]),[values,V]=useState<Record<string,string>>({}),[notes,N]=useState(''),[request,R]=useState<Request|null>(null),[busy,U]=useState(false),[loading,L]=useState(true),[error,E]=useState('');
  const lock=useRef(false);
- useEffect(()=>{let live=true;L(true);void(async()=>{try{const [t,b]=await Promise.all([db.rpc('get_tank_quality_balances'),db.from('production_batches').select('id,batch_number,business_date,shift,status,total_milk_liters,expected_output_date,expected_output_shift').in('status',['FERMENTING','STRAINING']).order('business_date',{ascending:false}).order('id').limit(1000)]);if(t.error||b.error)throw Error(t.error?.message??b.error?.message);if((b.data??[]).length>=1000)throw Error('Açık parti sınırı aşıldı.');if(live){T(t.data??[]);B(b.data??[])}}catch(e){if(live){T([]);B([]);E(e instanceof Error?e.message:'Üretim verileri alınamadı.')}}finally{if(live)L(false)}})();return()=>{live=false}},[db,reload]);
- const items=tanks.filter(t=>values[t.tank_id]?.trim()).map(t=>({storage_tank_id:t.tank_id,quantity_liters:parse(values[t.tank_id])}));
+ useEffect(()=>{let live=true;void(async()=>{try{
+ const {data,error}=await db.rpc('get_tank_quality_balances');
+ if(error)throw Error(error.message);
+ if(live)T((data??[]).filter((t:Tank)=>t.production_allowed&&Number(t.approved_liters)>0));
+ }catch(e){if(live)E(e instanceof Error?e.message:'Tanklar okunamadı.')}finally{if(live)L(false)}})();return()=>{live=false}},[db]);
+ const items=tanks.filter(t=>values[t.tank_id]?.trim()&&parse(values[t.tank_id])!==0).map(t=>({storage_tank_id:t.tank_id,quantity_liters:parse(values[t.tank_id])}));
  const valid=items.length>0&&items.every(i=>{const t=tanks.find(t=>t.tank_id===i.storage_tank_id);return !!t&&t.production_allowed&&i.quantity_liters>0&&i.quantity_liters<=Number(t.approved_liters)})&&notes.trim().length<=1000;
- async function start(){if(lock.current||(!request&&(!valid)))return;const req=request??{id:crypto.randomUUID(),items,notes:notes.trim()||null};R(req);lock.current=true;U(true);E('');M('');try{const r=await db.rpc('start_production_batch_v2',{p_request_id:req.id,p_inputs:req.items,p_notes:req.notes});if(r.error||typeof r.data!=='string')throw Error(r.error?.message??'Sonuç doğrulanamadı.');M('Mayalama partisi oluşturuldu. Süt stoktan düşüldü.');R(null);V({});N('');Q(x=>x+1);onChanged()}catch(e){E((e instanceof Error?e.message:'Kayıt başarısız.')+' Aynı işlem numarasıyla yeniden deneyin veya parti listesini kontrol edin.')}finally{U(false);lock.current=false}}
- async function finish(b:Batch){if(lock.current||request||!window.confirm('#'+b.batch_number+' mayalama tamamlandı, süzme başlasın mı?'))return;lock.current=true;U(true);E('');M('');try{const r=await db.rpc('complete_fermentation',{p_batch_id:b.id,p_temperature:null,p_ph:null,p_notes:null});if(r.error||typeof r.data!=='string')throw Error(r.error?.message??'Sonuç doğrulanamadı.');M('Süzme aşamasına geçildi.')}catch(e){E((e instanceof Error?e.message:'İşlem başarısız.')+' Parti durumu yeniden okunuyor.')}finally{Q(x=>x+1);onChanged();U(false);lock.current=false}}
- return <section className="panel" style={{marginBottom:16}}><h2>Mayalama ve süzme</h2><button className="secondary" disabled={busy||!!request} onClick={()=>{E('');Q(x=>x+1)}}>Tankları yenile</button>{error&&<p className="error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{loading?<p>Yükleniyor…</p>:<><p className="muted">Yalnız kalite onaylı tanklardan süt kullanılabilir. İş günü ve vardiya sunucuda belirlenir.</p><fieldset disabled={busy||!!request} style={{border:0,padding:0}}>{tanks.map(t=><label key={t.tank_id}>{t.tank_name} · {fmt(t.approved_liters)} L onaylı{t.production_allowed?<input inputMode="decimal" placeholder="Kullanılacak litre" value={values[t.tank_id]??''} onChange={e=>{V(v=>({...v,[t.tank_id]:e.target.value}));}}/>:<span className="muted">Üretime uygun değil</span>}</label>)}{!tanks.some(t=>t.production_allowed)&&<p>Üretime uygun tank yok.</p>}<label>Açıklama (isteğe bağlı)<textarea value={notes} maxLength={1000} onChange={e=>{N(e.target.value);}}/></label><h3>Toplam: {fmt(items.reduce((n,i)=>n+(Number.isFinite(i.quantity_liters)?i.quantity_liters:0),0))} L</h3></fieldset><button disabled={busy||(!request&&(!valid))} onClick={()=>void start()}>{request?'AYNI İŞLEMİ TEKRAR DENE':'MAYALAMAYI BAŞLAT'}</button>{request&&<button className="secondary" disabled={busy} onClick={()=>{R(null);V({});Q(x=>x+1)}}>İşlemi bırak ve partileri kontrol et</button>}<h3>Açık üretim partileri</h3>{!batches.length&&<p>Açık parti yok.</p>}{batches.map(b=><div key={b.id} style={{padding:'12px 0',borderBottom:'1px solid #dce5ec'}}><b>#{b.batch_number} · {fmt(b.total_milk_liters)} L</b><p>{b.business_date} {shift(b.shift)} · {b.status==='FERMENTING'?'Mayalama':'Süzme'}</p><small>Planlanan dolum: {b.expected_output_date} {shift(b.expected_output_shift)}</small>{b.status==='FERMENTING'&&<div><button disabled={busy||!!request} onClick={()=>void finish(b)}>MAYALAMA TAMAMLANDI</button></div>}</div>)}</>}</section>
+ async function start(){if(lock.current||(!request&&(!valid)))return;const req=request??{id:crypto.randomUUID(),items,notes:notes.trim()||null};R(req);lock.current=true;U(true);E('');try{const r=await db.rpc('start_production_batch_v2',{p_request_id:req.id,p_inputs:req.items,p_notes:req.notes});if(r.error||typeof r.data!=='string')throw Error(r.error?.message??'Sonuç doğrulanamadı.');onChanged()}catch(e){E((e instanceof Error?e.message:'Kayıt başarısız.')+' Aynı işlem numarasıyla yeniden deneyin veya parti listesini kontrol edin.')}finally{U(false);lock.current=false}}
+
+ const sum=items.reduce((n,i)=>n+i.quantity_liters,0);
+ function close(){
+ if(lock.current)return;
+ if(request){if(window.confirm('İşlem sonucu belirsiz. Yeni kayıt açmadan önce açık partileri kontrol edin. Pencere kapatılsın mı?'))onClose();return}
+ if((items.length||notes.trim())&&!window.confirm('Girişler kaydedilmeden kapatılsın mı?'))return;
+ onClose()
+ }
+ return <Sheet title="Mayalama başlat" close={close} busy={busy}>
+ <div className="yp-body">
+ {loading?<p>Tanklar yükleniyor…</p>:!tanks.length?!error&&<p>Üretime uygun onaylı süt yok. Depo ve kalite kayıtlarını kontrol edin.</p>:<>
+ <p className="muted">Kullanacağınız tanklara litre girin. Diğerlerini boş bırakın.</p>
+ <fieldset disabled={busy||!!request}>
+ {tanks.map(t=>{
+ const id=t.tank_id,raw=values[id]??'',amount=parse(raw),bad=!!raw.trim()&&!(amount>=0&&amount<=Number(t.approved_liters));
+ return <div className="yp-tank" key={id}><div className="yp-line"><label htmlFor={id}>{t.tank_name}<small>{fmt(t.approved_liters)} L kullanılabilir</small></label>
+ <input id={id} inputMode="decimal" placeholder="Litre" aria-invalid={bad} value={raw} onChange={e=>V({...values,[id]:e.target.value})}/></div>
+ <button className="secondary" onClick={()=>V({...values,[id]:amount===Number(t.approved_liters)?'':String(t.approved_liters).replace('.',',')})}>{amount===Number(t.approved_liters)?'Temizle':'Tümünü kullan'}</button>
+ {bad&&<p role="alert" className="error">En fazla {fmt(t.approved_liters)} L girin. En çok üç ondalık basamak kullanın.</p>}</div>
+ })}
+ <details><summary>Not ekle (isteğe bağlı)</summary><textarea aria-label="Mayalama notu" maxLength={1000} value={notes} onChange={e=>N(e.target.value)}/></details>
+ </fieldset></>}
+ </div>
+ <footer>{error&&<p className="error" role="alert">{error}</p>}
+ {tanks.length>0&&<><strong>Toplam süt · {valid?fmt(sum):items.length?'—':'0'} L</strong>
+ <button disabled={busy||(!request&&!valid)} onClick={()=>void start()}>{busy?'Kaydediliyor…':request?'Aynı işlemi tekrar dene':'Mayalamayı başlat'}</button></>}</footer>
+ </Sheet>
+}
+export function Sheet({title,close,busy,children}:{title:string;close:()=>void;busy:boolean;children:ReactNode}){
+ const ref=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{const dialog=ref.current!;dialog.showModal();return()=>dialog.close()},[]);
+ return <dialog ref={ref} className="yp-sheet" aria-label={title} onCancel={e=>{e.preventDefault();if(!busy)close()}}>
+ <div className="yp-inner"><div className="yp-head"><h2>{title}</h2><button className="secondary" disabled={busy} onClick={close}>Kapat</button></div>{children}</div>
+ </dialog>
 }
