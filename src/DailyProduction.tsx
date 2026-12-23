@@ -27,7 +27,6 @@ export default function DailyProduction({db,permissions,onQuality}:{onQuality?:(
  const kg=products.reduce((n,p)=>n+Number(values[p.id]||0)*Number(p.net_weight_kg),0);
  function choose(id:string){if(busy||attempted)return;S(id);V({});R(crypto.randomUUID());E('');M('')}
  async function save(){if(!can||!valid||!request||lock.current)return;lock.current=true;U(true);E('');A(true);try{const {data,error}=await db.rpc('complete_yogurt_packaging',{p_batch_id:selected,p_request_id:request,p_items:items,p_notes:'Günlük adet girişi'});if(error||typeof data!=='string')throw Error(error?.message??'Kayıt sonucu doğrulanamadı.');setMode(null);M('Üretim kaydedildi. Mamul stokları güncellendi.');S('');V({});R('');A(false);D(day());Q(x=>x+1)}catch(e){E((e instanceof Error?e.message:'Kayıt başarısız.')+' Aynı kayıtla tekrar deneyin; yeni giriş açmadan önce sonucu kontrol edin.')}finally{U(false);lock.current=false}}
- async function finish(b:OpenBatch){if(lock.current||mode||!window.confirm('#'+b.batch_number+' mayalama tamamlandı, süzme başlasın mı?'))return;lock.current=true;U(true);E('');M('');try{const r=await db.rpc('complete_fermentation',{p_batch_id:b.id,p_temperature:null,p_ph:null,p_notes:null});if(r.error||typeof r.data!=='string')throw Error(r.error?.message??'Sonuç doğrulanamadı.');M('Süzme aşamasına geçildi.')}catch(e){E((e instanceof Error?e.message:'İşlem başarısız.')+' Parti durumu yeniden okunuyor.')}finally{Q(x=>x+1);U(false);lock.current=false}}
  const count=outputs.reduce((n,o)=>n+Number(o.quantity),0);
  const weight=outputs.reduce((n,o)=>n+Number(o.total_weight_kg),0);
  const dirty=Object.values(values).some(v=>!!v);
@@ -52,11 +51,9 @@ export default function DailyProduction({db,permissions,onQuality}:{onQuality?:(
  {!cards.length&&!openError&&!error&&<p className="muted">Açık üretim partisi yok.</p>}
  {cards.map(b=><div className="yp-batch" key={b.id}>
  <div><strong>#{b.batch_number} · {fmt(b.total_milk_liters)} L</strong>
- <small>{b.status==='FERMENTING'?'Mayalama':'Süzme'} · {shortDate(b.business_date)} {shift(b.shift)}</small>
+ <small>Başlangıç · {shortDate(b.business_date)} {shift(b.shift)}</small>
  <small>Planlanan dolum · {shortDate(b.expected_output_date)} {shift(b.expected_output_shift)}</small></div>
- <div className="yp-tools">
- {b.status==='FERMENTING'&&<button className="secondary" disabled={busy} onClick={()=>void finish(b)}>Süzmeye geç</button>}
- {ready.has(b.id)&&<button disabled={busy} onClick={()=>pack(b.id)}>Adet gir</button>}</div></div>)}
+ {ready.has(b.id)&&<div className="yp-tools"><button disabled={busy} onClick={()=>pack(b.id)}>Adet gir</button></div>}</div>)}
  </section>}
  <section className="panel yp-summary"><h2>Günlük üretim</h2>
  <DayPicker value={date} onChange={v=>{E('');M('');D(v)}} today={day()} max={day()} disabled={busy}/>
@@ -64,7 +61,7 @@ export default function DailyProduction({db,permissions,onQuality}:{onQuality?:(
  <table><thead><tr><th>Ürün</th><th>Sabah</th><th>Akşam</th><th>Adet</th></tr></thead>
  <tbody>{products.map(p=>{const rows=outputs.filter(o=>o.product_id===p.id),a=rows.filter(o=>o.output_shift==='MORNING').reduce((n,o)=>n+Number(o.quantity),0),b=rows.filter(o=>o.output_shift==='EVENING').reduce((n,o)=>n+Number(o.quantity),0);return <tr key={p.id}><td title={p.product_name}>{label(p.product_name)}</td><td>{fmt(a)}</td><td>{fmt(b)}</td><td><strong>{fmt(a+b)}</strong></td></tr>})}</tbody></table></>}
  </section></>}
- {can&&mode==='start'&&<ProductionStart db={db} onQuality={onQuality} onClose={()=>{setMode(null);Q(x=>x+1)}} onChanged={()=>{setMode(null);M('Mayalama başladı. Kullanılan süt stoktan düşüldü.');Q(x=>x+1)}}/>}
+ {can&&mode==='start'&&<ProductionStart db={db} onQuality={onQuality} onClose={()=>{setMode(null);Q(x=>x+1)}} onChanged={()=>{setMode(null);M('Mayalama başladı. Süt stoktan düşüldü. Dolum zamanı geldiğinde adetleri girin.');Q(x=>x+1)}}/>}
  {can&&mode==='pack'&&<Sheet title="Adet gir" busy={busy} close={closePack}>
  <div className="yp-body">
  {batches.length>1?<label>Dolum partisi<select disabled={busy||attempted} value={selected} onChange={e=>{if(!dirty||window.confirm('Parti değişirse girdiğiniz adetler temizlenecek. Devam edilsin mi?'))choose(e.target.value)}}>
