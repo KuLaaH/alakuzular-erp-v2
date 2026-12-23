@@ -17,7 +17,7 @@ type Account={document?:Amounts;balance:number;average:number|null;pending:numbe
 type Notice={id:string;day:string;shift:string;before:number;after:number;at:string;unread:boolean};
 type Data={corrections?:Notice[];prices:{day:string;shift:string;price:number|null}[];name:string;code:string;today:string;month:string;qr:string;milk:Milk[];samples:Sample[];account:Account};
 const keys=['Ana sayfa','İstatistik','Bildirimler','Profil','Sütlerim','Analizler','Cari hesap','QR kartım'];
-const labels:Record<string,string>={PAYMENT:'Ödeme',ADVANCE:'Avans',OPENING_CREDIT:'Açılış alacağı',OPENING_DEBIT:'Açılış borcu',OTHER_CREDIT:'Diğer alacak',OTHER_DEBIT:'Diğer borç',CASH:'Nakit',BANK_TRANSFER:'Havale / EFT',CHEQUE:'Çek',OTHER:'Diğer'};
+const labels:Record<string,string>={PAYMENT:'Ödeme',ADVANCE:'Avans',OPENING_CREDIT:'Açılış alacağı',OPENING_DEBIT:'Açılış borcu',OTHER_CREDIT:'Diğer alacak',OTHER_DEBIT:'Diğer borç',TAKEP:'Bağ-Kur kesintisi',CASH:'Nakit',BANK_TRANSFER:'Havale / EFT',CHEQUE:'Çek',OTHER:'Diğer'};
 const icons=[Home,ChartNoAxesCombined,Bell,User,Droplet,FlaskConical,Wallet,QrCode];
 const fmt=(v:number)=>v.toLocaleString('tr-TR',{maximumFractionDigits:3});
 const money=(v:number)=>v.toLocaleString('tr-TR',{style:'currency',currency:'TRY'});
