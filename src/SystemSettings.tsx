@@ -12,5 +12,35 @@ export default function SystemSettings({db,permissions}:{db:SupabaseClient;permi
  const valid=!!draft&&!!draft.name.trim()&&draft.name.trim().length<=150&&y>0&&y<=100&&d>=0&&d<=100&&Number.isInteger(t)&&t>=50&&t<=100;
  const changed=!!original&&!!draft&&(draft.name.trim()!==original.company_name||y!==Number(original.yield_warning_ratio)||d!==Number(original.delivery_warning_percent)||t!==Number(original.tank_warning_percent));
  async function save(){if(!allowed||!original||!draft||!valid||!changed||lock.current)return;lock.current=true;B(true);E('');N('');try{const r=await db.rpc('update_operational_settings',{p_expected_updated_at:original.updated_at,p_company_name:draft.name.trim(),p_yield_warning_ratio:y,p_delivery_warning_percent:d,p_tank_warning_percent:t});if(r.error||!r.data)throw Error(r.error?.message??'Kayıt doğrulanamadı.');N('Ayarlar kaydedildi.');R(x=>x+1)}catch(e){E((e instanceof Error?e.message:'Kayıt başarısız.')+' Yenileyip mevcut değerleri kontrol edin.')}finally{B(false);lock.current=false}}
- return <><div className="pagehead"><h1>Sistem ayarları</h1><button className="secondary" disabled={busy} onClick={()=>{N('');R(x=>x+1)}}>Yenile</button></div>{error&&<p className="error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{!original||!draft?<p>{error?'Ayarlar alınamadı.':'Ayarlar yükleniyor…'}</p>:<><section className="panel"><h2>İşletme bilgileri ve uyarılar</h2><fieldset disabled={!allowed||busy} style={{border:0,padding:0,margin:0}}><label>Şirket adı<input value={draft.name} maxLength={150} onChange={e=>edit({name:e.target.value})}/></label><label>Randıman uyarı sınırı (L/kg)<input inputMode="decimal" value={draft.yield} onChange={e=>edit({yield:e.target.value})}/></label><p className="muted">Sınırın üzerinde süt tüketimi yönetici panelinde uyarı oluşturur.</p><label>Tank doluluk uyarısı (%)<input inputMode="numeric" value={draft.tank} onChange={e=>edit({tank:e.target.value})}/></label><p className="muted">50–100 arasında tam sayı. Kapasiteyi değiştirmez.</p><label>Kantar farkı uyarı sınırı (%)<input inputMode="decimal" value={draft.delivery} onChange={e=>edit({delivery:e.target.value})}/></label><p className="muted">0–100 arası. Bu değer uyarı içindir; teslimat onay kurallarını değiştirmez.</p></fieldset><button disabled={!allowed||!valid||!changed||busy} onClick={()=>void save()}>AYARLARI KAYDET</button><p className="muted">Son güncelleme: {new Date(original.updated_at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})}</p></section><section className="panel"><h2>Sabit iş kuralları</h2><p>Sabah başlangıcı: <b>{original.morning_shift_start.slice(0,5)}</b></p><p>Akşam başlangıcı: <b>{original.evening_shift_start.slice(0,5)}</b></p><p>Planlanan dolum: <b>{original.production_delay_days} gün sonra, aynı vardiya</b></p><p>Saat dilimi: <b>{original.timezone}</b></p><p className="muted">Bu kurallar geçmiş iş günlerini korumak için düzenlenemez.</p></section></>}</>
+ return <><div className="pagehead"><h1>Sistem ayarları</h1><button className="secondary" disabled={busy} onClick={()=>{N('');R(x=>x+1)}}>Yenile</button></div>{error&&<p className="error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}{!original||!draft?<p>{error?'Ayarlar alınamadı.':'Ayarlar yükleniyor…'}</p>:<><section className="panel"><h2>İşletme bilgileri ve uyarılar</h2><fieldset disabled={!allowed||busy} style={{border:0,padding:0,margin:0}}><label>Şirket adı<input value={draft.name} maxLength={150} onChange={e=>edit({name:e.target.value})}/></label><label>Randıman uyarı sınırı (L/kg)<input inputMode="decimal" value={draft.yield} onChange={e=>edit({yield:e.target.value})}/></label><p className="muted">Sınırın üzerinde süt tüketimi yönetici panelinde uyarı oluşturur.</p><label>Tank doluluk uyarısı (%)<input inputMode="numeric" value={draft.tank} onChange={e=>edit({tank:e.target.value})}/></label><p className="muted">50–100 arasında tam sayı. Kapasiteyi değiştirmez.</p><label>Kantar farkı uyarı sınırı (%)<input inputMode="decimal" value={draft.delivery} onChange={e=>edit({delivery:e.target.value})}/></label><p className="muted">0–100 arası. Bu değer uyarı içindir; teslimat onay kurallarını değiştirmez.</p></fieldset><button disabled={!allowed||!valid||!changed||busy} onClick={()=>void save()}>AYARLARI KAYDET</button><p className="muted">Son güncelleme: {new Date(original.updated_at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})}</p></section>{allowed&&<MilkWhatsApp db={db}/>}<section className="panel"><h2>Sabit iş kuralları</h2><p>Sabah başlangıcı: <b>{original.morning_shift_start.slice(0,5)}</b></p><p>Akşam başlangıcı: <b>{original.evening_shift_start.slice(0,5)}</b></p><p>Planlanan dolum: <b>{original.production_delay_days} gün sonra, aynı vardiya</b></p><p>Saat dilimi: <b>{original.timezone}</b></p><p className="muted">Bu kurallar geçmiş iş günlerini korumak için düzenlenemez.</p></section></>}</>
+}
+
+type Preview={code:string;day:string;shift:string;liters:number;due:string};
+function MilkWhatsApp({db}:{db:SupabaseClient}){
+ const [saved,S]=useState(0),[minutes,M]=useState(''),[items,I]=useState<Preview[]>([]),[busy,B]=useState(false),[info,N]=useState(''),[hidden,H]=useState(false);
+ async function load(value:number|null){
+ B(true);N('');
+ try{
+ const {data,error}=await db.rpc('milk_wa_settings',{p_minutes:value});
+ if(error?.message==='Yetki gerekli'){H(true);return}
+ if(error||!data)throw Error();
+ S(data.minutes);M(String(data.minutes));I(data.items);
+ if(value!==null)N('Bekleme süresi kaydedildi.');
+ }catch{N('Ayar doğrulanamadı. Yenileyip tekrar deneyin.')}finally{B(false)}
+ }
+ useEffect(()=>{void load(null)},[db]);
+ if(hidden)return null;
+ const n=Number(minutes);
+ return <section className="panel"><h2>WhatsApp süt bildirimleri</h2>
+ <p><b>Önizleme · Gönderim kapalı</b></p><p>WhatsApp Business Platform bağlantısı bekleniyor. Önizlemeler daha sonra gönderilmez.</p>
+ <label>Bekleme süresi (dakika)<input type="number" min="1" max="180" step="1" inputMode="numeric" value={minutes} disabled={busy||!saved} onChange={e=>M(e.target.value)}/></label>
+ <p className="muted">1–180 dakika. Her süt kaydı sisteme ulaştığında süre başlar. Litre düzeltilirse yeniden başlar. İptal edilen kayıtlar kaldırılır. Süre değişikliği mevcut önizlemelere de uygulanır.</p>
+ <button type="button" disabled={busy||!saved||n===saved||!Number.isInteger(n)||n<1||n>180} onClick={()=>void load(n)}>Süreyi kaydet</button>
+ {' '}<button type="button" className="secondary" disabled={busy} onClick={()=>void load(null)}>Yenile</button>
+ <p role="status">{busy?'Güncelleniyor…':info}</p>
+ <h3>Mesaj örneği</h3><p>Alakuzular • 23.12.2026 sabah süt alımınız 125 L olarak kaydedildi. Detaylar için erp.alakuzular.com</p>
+ <details><summary>Son 24 saat · En son 20 önizleme</summary>
+ {!items.length&&<p>Henüz yeni kayıt yok.</p>}
+ {items.map((x,i)=><p key={i}><b>{x.code}</b> · {x.day.split('-').reverse().join('.')} · {x.shift==='MORNING'?'Sabah':'Akşam'} · {x.liters} L<br/>Planlanan saat · {new Date(x.due).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})}</p>)}</details>
+ </section>
 }
