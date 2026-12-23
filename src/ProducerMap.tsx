@@ -1,3 +1,4 @@
+import VoiceSearch from './VoiceSearch';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {MapPin,LocateFixed,RefreshCw,Search,Map as MapIcon,Navigation,Users} from 'lucide-react';
@@ -83,7 +84,7 @@ export default function ProducerMap({db,permissions,open}:{db:SupabaseClient;per
  </div>
  <div className="producer-map-layout">
  <section className="panel producer-map-directory"><h2>Müstahsiller</h2>
- <label><span><Search size={16}/> İsim veya hesap kodu</span><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Müstahsil ara"/></label>
+ <VoiceSearch onText={text=>setSearch(text)}><label><span><Search size={16}/> İsim veya hesap kodu</span><input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Müstahsil ara"/></label></VoiceSearch>
  {canManage&&<label className="producer-map-inactive"><input type="checkbox" checked={includeInactive} onChange={e=>setIncludeInactive(e.target.checked)}/> Pasif müstahsilleri de göster</label>}
  <div className="producer-map-list" aria-label="Müstahsil listesi">{loading?<p>Konumlar yükleniyor…</p>:matching.length===0?<p className="muted">Müstahsil bulunamadı.</p>:matching.map(p=><button key={p.id} type="button" className={'producer-map-row'+(selected===p.id?' selected':'')} onClick={()=>choose(p.id,true)}><span><strong>{p.full_name}</strong><small>{p.account_code}{!p.is_active?' · Pasif':''}</small></span><span className={'producer-map-row-pin '+(hasLocation(p)?'has-pin':'no-pin')} title={hasLocation(p)?'Konum kayıtlı':'Konum eksik'}><MapPin size={19}/></span></button>)}</div>
  <small className="muted">{matching.length} müstahsil · {points.length} konum</small>
