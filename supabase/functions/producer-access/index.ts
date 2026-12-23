@@ -11,29 +11,31 @@ Deno.serve(async req=>{
  const client=createClient(url,Deno.env.get('SUPABASE_ANON_KEY')!,{global:{headers:{Authorization:authorization}},auth:{persistSession:false}})
  const {data:{user},error}=await client.auth.getUser(authorization.slice(7))
  if(error||!user)return reply({},401)
- const {id,password,expected}=await req.json()
+ const {id,password,expected,login,previous}=await req.json()
  if(typeof id!=='string'||typeof password!=='string'||password.length<12||password.length>64||!password.trim())return reply({message:'Şifre 12–64 karakter olmalı.'})
  const {data:a,error:denied}=await client.rpc('manage_producer_portal',{p_id:id})
  if(denied||!a?.active||a.user_id!==expected)return reply({message:'Kartı yenileyin ve yetkinizi kontrol edin.'})
- if(!/^[a-z0-9_-][a-z0-9._-]{0,49}$/i.test(a.code)||a.code.includes('..')||a.code.endsWith('.'))return reply({message:'Cari kod girişe uygun değil.'})
+ const code=typeof login==='string'?login.trim().toLowerCase():''
+ if(!/^[a-z0-9][a-z0-9_-]{2,31}$/.test(code))return reply({message:'Kullanıcı kodu 3–32 karakter olmalı. İngilizce harf veya rakamla başlayın. Alt çizgi ve tire kullanabilirsiniz.'})
+ if(previous!==a.login_code)return reply({message:'Hesap değişti. Kartı yeniden açın.'})
+ const failure=(e:{code?:string})=>reply({message:['email_exists','user_already_exists'].includes(e.code??'')?'Bu kullanıcı kodu kullanımda. Başka bir kod yazın.':e.code==='weak_password'||e.code==='same_password'?'Farklı ve daha güçlü bir şifre belirleyin.':'Hesap kaydedilemedi. Kullanıcı kodunu ve şifreyi kontrol edin.'})
  const admin=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}}).auth.admin
- const email='m-'+a.code.toLowerCase()+'@portal.alakuzu.invalid'
+ const email='m-'+code+'@portal.alakuzu.invalid'
  let uid=a.user_id
  if(uid){
    const {data:old,error}=await admin.getUserById(uid)
    if(error||old.user?.app_metadata?.producer_portal!==id)return reply({message:'Hesap doğrulanamadı.'})
-   const {error:locked}=await client.rpc('manage_producer_portal',{p_id:id,p_action:'disable'})
-   if(locked)return reply({message:'Yetki kontrolü başarısız.'})
-   const {error:failed}=await admin.updateUserById(uid,{email,email_confirm:true,password})
-   if(failed)return reply({message:'Şifre değiştirilemedi. Erişim kapalı. Farklı bir şifreyle tekrar deneyin.'})
+   const {error:failed}=await admin.updateUserById(uid,code===a.login_code?{password}:{email,email_confirm:true,password})
+   if(failed)return failure(failed)
  }else{
    const {data,error}=await admin.createUser({email,email_confirm:true,password,app_metadata:{producer_portal:id}})
-   if(error||!data.user)return reply({message:'Hesap açılamadı. Cari kodu ve şifreyi kontrol edin.'})
+   if(error||!data.user)return failure(error??{})
    uid=data.user.id
  }
  const {error:link}=await client.rpc('manage_producer_portal',{p_id:id,p_action:'enable',p_user:uid})
  if(link){
    if(!a.user_id)await admin.deleteUser(uid)
+   else await client.rpc('manage_producer_portal',{p_id:id,p_action:'disable'})
    return reply({message:'Hesap bağlanamadı. Müstahsil kartını kontrol edin.'})
  }
  return reply({ok:true})

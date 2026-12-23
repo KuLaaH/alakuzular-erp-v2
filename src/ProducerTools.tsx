@@ -4,27 +4,30 @@ type Target={id:string;full_name:string;account_code:string};
 const fields=[['fat','Yağ (%)',100],['protein','Protein (%)',100],['ph','pH',14],['conductivity','İletkenlik (mS/cm)',1000]] as const;
 const today=()=>new Date(Date.now()-7200000).toISOString().slice(0,10);
 export default function ProducerTools({db,producer,mode,close}:{db:SupabaseClient;producer:Target;mode:'sample'|'access';close:()=>void}){
- const [info,I]=useState<{user_id:string|null;enabled:boolean;code:string;active:boolean}|null>(null);
+ const [login,L]=useState('');
+ const [info,I]=useState<{user_id:string|null;login_code:string|null;enabled:boolean;code:string;active:boolean}|null>(null);
  const [message,M]=useState(''),[busy,B]=useState(false),[password,P]=useState(''),[show,S]=useState(false);
  const dialog=useRef<HTMLDialogElement>(null),lock=useRef(false);
  const sample=mode==='sample';
  useEffect(()=>{dialog.current?.showModal();if(sample)return;let live=true;
- void db.rpc('manage_producer_portal',{p_id:producer.id}).then(({data,error})=>{if(!live)return;if(error)M(error.message);else I(data)});
+ void db.rpc('manage_producer_portal',{p_id:producer.id}).then(({data,error})=>{if(!live)return;if(error)M(error.message);else {I(data);L(data.login_code??'')}});
  return()=>{live=false}},[db,producer.id,sample]);
  async function access(disable:boolean){
  if(!info||lock.current)return;
- if((disable||info.user_id)&&!window.confirm(producer.full_name+(disable?' için erişim kapatılsın mı?':' için yeni şifre tanımlansın mı? Eski oturumlar kapanacak.')))return;
+ const code=login.trim().toLowerCase();
+ if(!disable&&!/^[a-z0-9][a-z0-9_-]{2,31}$/.test(code)){M('Kullanıcı kodu 3–32 karakter olmalı. İngilizce harf veya rakamla başlayın. Alt çizgi ve tire kullanabilirsiniz.');return}
+ if((disable||info.user_id)&&!window.confirm(producer.full_name+(disable?' için erişim kapatılsın mı?':' için '+code+' kullanıcı kodu ve yeni şifre kaydedilsin mi? Eski oturumlar kapanacak.')))return;
  lock.current=true;B(true);M('');
  try{
  if(disable){const r=await db.rpc('manage_producer_portal',{p_id:producer.id,p_action:'disable'});if(r.error)throw Error(r.error.message);I(r.data);M('Erişim kapatıldı.')}
  else{
- const r=await db.functions.invoke('producer-access',{body:{id:producer.id,password,expected:info.user_id}});
+ const r=await db.functions.invoke('producer-access',{body:{id:producer.id,password,login:code,previous:info.login_code,expected:info.user_id}});
  if(r.error||!r.data?.ok)throw Error(r.data?.message||'Hesap işlemi doğrulanamadı. Kartı yenileyin.');
  const check=await db.rpc('manage_producer_portal',{p_id:producer.id});
- if(check.error||!check.data?.enabled)throw Error('Erişim doğrulanamadı. Kartı yenileyin.');
- I(check.data);M('Hesap açıldı. Müstahsil girişinde '+check.data.code+' ve belirlediğiniz şifre kullanılabilir.');
+ if(check.error||!check.data?.enabled||check.data.login_code!==code)throw Error('Erişim doğrulanamadı. Kartı yenileyin.');
+ L(code);I(check.data);M((info.user_id?'Şifre yenilendi.':'Hesap açıldı.')+' Kullanıcı kodu '+code+'.');
  }
- }catch(e){I(null);M(e instanceof Error?e.message:'İşlem doğrulanamadı.')}finally{P('');S(false);B(false);lock.current=false}
+ }catch(e){M(e instanceof Error?e.message:'İşlem doğrulanamadı.')}finally{P('');S(false);B(false);lock.current=false}
  }
  async function save(f:HTMLFormElement){
  if(lock.current)return;
@@ -54,12 +57,14 @@ export default function ProducerTools({db,producer,mode,close}:{db:SupabaseClien
  {fields.map(([key,label])=><label key={key}>{label}<input name={key} inputMode="decimal"/></label>)}
  <label>Antibiyotik<select name="antibiotic"><option value="">Ölçülmedi</option><option>Negatif</option><option>Pozitif</option></select></label>
  <button disabled={busy}>Analizi kaydet</button></form>:info&&<>
- <p>Giriş {info.enabled&&info.active?'açık':'kapalı'} · Cari kod {info.code}</p>
+ <p>Giriş {info.enabled&&info.active?'açık':'kapalı'} · Kullanıcı kodu <b>{info.login_code||'Henüz tanımlanmadı'}</b></p>
  {info.active&&<form onSubmit={e=>{e.preventDefault();void access(false)}} style={{display:'grid',gap:12}}>
- <small>Kimliği doğruladıktan sonra kişiye özel bir şifre belirleyin. Kendi sütü, fiyatı, ödemeleri ve analizleri görünecek.</small>
+ <label>Kullanıcı kodu<input required disabled={busy} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="Örn. ahmet42" maxLength={32} value={login} onChange={e=>{L(e.target.value);M('')}}/></label>
+ <small>3–32 karakter. İngilizce harf, rakam, tire veya alt çizgi. Büyük ve küçük harf fark etmez.</small>
+ {info.user_id&&<small>Şifreyi yenilemek için kullanıcı kodunu aynı bırakın. Eski şifre gerekmez.</small>}
  <label>Yeni şifre (en az 12 karakter)<input type={show?'text':'password'} autoComplete="new-password" value={password} required minLength={12} maxLength={64} onChange={e=>P(e.target.value)}/></label>
  <button className="secondary" type="button" onClick={()=>S(!show)}>{show?'Şifreyi gizle':'Şifreyi göster'}</button>
- <button disabled={busy}>{info.user_id?'Şifreyi yenile ve erişimi aç':'Hesap aç'}</button></form>}
+ <button disabled={busy}>{busy?'Kaydediliyor…':!info.user_id?'Hesap aç':login.trim().toLowerCase()!==info.login_code?'Kodu ve şifreyi değiştir':info.enabled?'Şifreyi yenile':'Şifreyi yenile ve erişimi aç'}</button></form>}
  {info.enabled&&<button className="secondary" style={{marginTop:12}} disabled={busy} onClick={()=>void access(true)}>Erişimi kapat</button>}</>}
  {message&&<p role="status">{message}</p>}</dialog>
 }
