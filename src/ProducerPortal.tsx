@@ -13,7 +13,8 @@ const land=`<svg class="land" viewBox="0 0 230 166" preserveAspectRatio="xMaxYMa
 type Milk={day:string;morning:number|null;evening:number|null};
 type Sample={sample_date:string;shift:string;fat:number|null;protein:number|null;ph:number|null;conductivity:number|null;antibiotic:string|null};
 type Account={balance:number;average:number|null;pending:number;opening:number;earnings:number;movements:{date:string;type:string;method:string;amount:number}[]};
-type Data={prices:{day:string;shift:string;price:number|null}[];name:string;code:string;today:string;month:string;qr:string;milk:Milk[];samples:Sample[];account:Account};
+type Notice={id:string;day:string;shift:string;before:number;after:number;at:string;unread:boolean};
+type Data={corrections?:Notice[];prices:{day:string;shift:string;price:number|null}[];name:string;code:string;today:string;month:string;qr:string;milk:Milk[];samples:Sample[];account:Account};
 const keys=['Ana sayfa','İstatistik','Bildirimler','Profil','Sütlerim','Analizler','Cari hesap','QR kartım'];
 const labels:Record<string,string>={PAYMENT:'Ödeme',ADVANCE:'Avans',OPENING_CREDIT:'Açılış alacağı',OPENING_DEBIT:'Açılış borcu',OTHER_CREDIT:'Diğer alacak',OTHER_DEBIT:'Diğer borç',CASH:'Nakit',BANK_TRANSFER:'Havale / EFT',CHEQUE:'Çek',OTHER:'Diğer'};
 const icons=[Home,ChartNoAxesCombined,Bell,User,Droplet,FlaskConical,Wallet,QrCode];
@@ -28,8 +29,21 @@ function line(k:string,v:string){return <div className="row"><span>{k}</span><b>
 function table(rows:Milk[]){return <div className="card"><table><thead><tr><th>Tarih</th><th>Sabah</th><th>Akşam</th><th>Toplam</th></tr></thead><tbody>{rows.map(x=><tr key={x.day}><td>{short(x.day)}</td><td>{liter(x.morning)}</td><td>{liter(x.evening)}</td><td>{liter(total([x]))}</td></tr>)}</tbody><tfoot><tr><td>Toplam</td><td>{liter(sum(rows,'morning'))}</td><td>{liter(sum(rows,'evening'))}</td><td>{liter(total(rows))}</td></tr></tfoot></table></div>}
 export default function ProducerPortal({db}:{db:SupabaseClient}){
  const [host,H]=useState<ShadowRoot|null>(null);
+ const [reading,setReading]=useState(''),[readError,setReadError]=useState('');
+ async function markRead(id:string){
+   if(reading)return;
+   setReading(id);setReadError('');
+   try{
+     const result=await db.rpc('read_milk_notice',{p_id:id});
+     if(result.error||result.data!==true)throw Error();
+     S(old=>old?{...old,corrections:old.corrections?.map(n=>n.id===id?{...n,unread:false}:n)}:old);
+     R(x=>x+1);
+   }catch{setReadError('Okundu bilgisi kaydedilemedi. Tekrar deneyin.')}
+   finally{setReading('')}
+ }
  const [page,P]=useState(0),[days,D]=useState(0),[month,M]=useState(''),[reload,R]=useState(0);
  const [data,S]=useState<Data|null>(null),[error,E]=useState(''),[busy,B]=useState(false),[qr,Q]=useState('');
+ const unread=data?.corrections?.filter(x=>x.unread).length??0;
  useEffect(()=>{
   let live=true,running=false;
   async function load(){
@@ -49,7 +63,7 @@ export default function ProducerPortal({db}:{db:SupabaseClient}){
  },[db,month,reload]);
  useEffect(()=>{let live=true;Q('');if(page===7&&data?.qr)void QRCode.toDataURL(data.qr,{width:720,margin:4}).then(v=>{if(live)Q(v)}).catch(()=>{if(live)Q('error')});return()=>{live=false}},[page,data?.qr]);
  function go(n:number){if(n===0&&month){M('');S(null)}P(n);D(0);window.scrollTo(0,0)}
- function button(n:number){const Icon=icons[n];return <button key={n} className={page===n?'on':''} onClick={()=>go(n)}><i><Icon size={22}/></i>{keys[n]}</button>}
+ function button(n:number){const Icon=icons[n];return <button key={n} className={page===n?'on':''} onClick={()=>go(n)}><i style={{position:'relative'}}><Icon size={22}/>{n===2&&unread>0&&<b aria-label={unread+' okunmamış düzeltme'} style={{position:'absolute',top:-6,right:-14,background:'#b93229',color:'white',borderRadius:16,fontSize:11,padding:'2px 5px'}}>{unread}</b>}</i>{keys[n]}</button>}
  const exit=<button className="link" onClick={()=>void db.auth.signOut({scope:'local'})}>Çıkış yap</button>;
  function render(a:Data){
  const active=a.month.slice(0,7)===a.today.slice(0,7);
@@ -63,14 +77,22 @@ export default function ProducerPortal({db}:{db:SupabaseClient}){
  const filter=<><div className="tabs">{[7,14,0].map(n=><button key={n} className={days===n?'on':''} onClick={()=>D(n)}>{n?'Son '+n+' gün':'Ay toplamı'}</button>)}</div><small>{short(rows[rows.length-1].day)} – {short(rows[0].day)}</small></>;
  const refresh=<button aria-label="Yenile" disabled={busy} onClick={()=>R(v=>v+1)}><RefreshCw size={18}/></button>;
  return <>{page===0?<><header><div className="row"><div className="brand"><Droplet/> Alakuzu</div><span className="badge">Müstahsil</span>{refresh}</div><div className="hero"><small>Hoş geldiniz</small><h2>{a.name}</h2><div className="total">{fmt(total(all))} <span>L</span></div><small>{title} · Ay toplamı</small></div><div dangerouslySetInnerHTML={{__html:land}}/></header>
- <div className="wrap"><div className="actions">{[4,5,6,7].map(button)}</div><div className="row"><h2>Son 7 günün sütü</h2><button className="link" onClick={()=>go(4)}>Tümünü gör ›</button></div>{table(week)}<p className="note">— Bu vardiyada kayıt yok. İş günü 05.00’te başlar.</p></div></>:<div className="wrap">
+ <div className="wrap">{unread>0&&<button style={{display:'block',width:'100%',marginTop:12,background:'#fff0d9',color:'#7d400a',fontWeight:700,padding:14,borderRadius:12}} onClick={()=>go(2)}>{unread} yeni süt miktarı düzeltmesi · Gör ›</button>}<div className="actions">{[4,5,6,7].map(button)}</div><div className="row"><h2>Son 7 günün sütü</h2><button className="link" onClick={()=>go(4)}>Tümünü gör ›</button></div>{table(week)}<p className="note">— Bu vardiyada kayıt yok. İş günü 05.00’te başlar.</p></div></>:<div className="wrap">
  <div className="top"><button aria-label="Geri" onClick={()=>go(0)}><ChevronLeft/></button><h2 style={{flex:1}}>{keys[page]}</h2>{refresh}</div>
  {![3,7].includes(page)&&period}
  {page===4&&<>{filter}{table(rows)}</>}
  {page===1&&<>{filter}<div className="card pad">Toplam süt<strong>{liter(total(rows))}</strong>{line('Sabah',liter(sum(rows,'morning')))}{line('Akşam',liter(sum(rows,'evening')))}{line('Günlük ortalama',liter(total(rows)/rows.length))}</div><div className="card pad"><h3>Son 7 gün · Litre</h3><div className="bars">{week.slice().reverse().map(x=><div key={x.day}>{fmt(Math.round(total([x])))}<b style={{height:110*total([x])/Math.max(1,...week.map(y=>total([y])))}}/>{x.day.slice(-2)}</div>)}</div><small>{short(week[6].day)} – {short(week[0].day)}</small></div></>}
  {page===5&&<>{!a.samples.length&&<p className="card pad">Bu ay adınıza kayıtlı numune sonucu yok.</p>}{a.samples.map((s,i)=><details className="card pad" key={s.sample_date+s.shift} open={!i}><summary>{short(s.sample_date)} · {s.shift==='MORNING'?'Sabah':'Akşam'}</summary>{s.fat!=null&&line('Yağ','%'+fmt(s.fat))}{s.protein!=null&&line('Protein','%'+fmt(s.protein))}{s.ph!=null&&line('pH',fmt(s.ph))}{s.conductivity!=null&&line('İletkenlik',fmt(s.conductivity)+' mS/cm')}{s.antibiotic&&line('Antibiyotik',s.antibiotic)}</details>)}</>}
  {page===6&&<><div className="card pad">{account.balance<0?'Borcunuz':'Alacağınız'}<strong>{money(Math.abs(account.balance))}</strong>{account.pending>0&&<p role="alert">{account.pending} kayıtta fiyat bekleniyor. Bakiye değişebilir.</p>}{line('Devir',money(account.opening))}{line('Teslim edilen',liter(total(all)))}{line('Ortalama litre fiyatı',account.average==null?'—':account.average.toLocaleString('tr-TR',{maximumFractionDigits:4})+' TL')}{line('Süt hakedişi',money(account.earnings))}</div><details className="card pad"><summary>Teslimlere göre litre fiyatı</summary>{!a.prices.length&&<p>Teslim yok.</p>}{a.prices.map((x,i)=><div key={i}>{line(short(x.day)+' · '+(x.shift==='MORNING'?'Sabah':'Akşam'),x.price==null?'Fiyat bekliyor':x.price.toLocaleString('tr-TR',{maximumFractionDigits:4})+' TL/L')}</div>)}</details><h3>Ödemeler ve diğer hareketler</h3><div className="card pad">{!account.movements.length&&'Bu ay hareket yok.'}{account.movements.map((m,i)=><div key={i}>{line(short(m.date)+' · '+(labels[m.type]||m.type)+(m.method?' · '+(labels[m.method]||m.method):''),money(m.amount))}</div>)}</div></>}
- {page===2&&<div className="card pad">{!a.samples.length&&!account.movements.length&&'Bu ay yeni analiz veya hesap hareketi yok.'}{a.samples.map((s,i)=><p key={i}><button className="link" onClick={()=>go(5)}>{short(s.sample_date)} · Analiz sonucu hazır ›</button></p>)}{account.movements.map((m,i)=><p key={'m'+i}><button className="link" onClick={()=>go(6)}>{short(m.date)} · {labels[m.type]||'Hesap hareketi'} ›</button></p>)}</div>}
+ {page===2&&<div className="card pad">{readError&&<p role="alert">{readError}</p>}
+ {(a.corrections??[]).map(c=><article key={c.id} style={{padding:14,borderRadius:14,marginBottom:12,background:c.unread?'#fff4df':'#eef6f5'}}>
+ <h3>Süt miktarı düzeltildi</h3>
+ <div>{c.day.split('-').reverse().join('.')} · {c.shift==='MORNING'?'Sabah':'Akşam'}</div>
+ <strong>{liter(c.before)} → {liter(c.after)}</strong>
+ <small>Düzeltme zamanı · {new Date(c.at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'})}</small>
+ {c.unread&&<div><button className="link" disabled={!!reading} onClick={()=>void markRead(c.id)}>{reading===c.id?'Kaydediliyor…':'Okudum'}</button></div>}
+ </article>)}
+ {!a.corrections?.length&&!a.samples.length&&!account.movements.length&&'Bu ay bildirim yok.'}{a.samples.map((s,i)=><p key={i}><button className="link" onClick={()=>go(5)}>{short(s.sample_date)} · Analiz sonucu hazır ›</button></p>)}{account.movements.map((m,i)=><p key={'m'+i}><button className="link" onClick={()=>go(6)}>{short(m.date)} · {labels[m.type]||'Hesap hareketi'} ›</button></p>)}</div>}
  {page===3&&<div className="card pad"><h2>{a.name}</h2>{line('Cari kod',a.code)}<div className="row"><button className="link" onClick={()=>go(7)}>QR kartımı göster</button>{exit}</div></div>}
  {page===7&&<div className="card pad" style={{textAlign:'center'}}><h2>{a.name}</h2>{qr&&qr!=='error'?<img alt="Süt toplama QR kodu" src={qr} style={{width:'100%',maxWidth:310,display:'block',margin:'auto'}}/>:<p>{qr?'QR oluşturulamadı':'Hazırlanıyor…'}</p>}<b>{a.code}</b><p>Yalnızca süt toplama görevlisine gösterin.</p></div>}</div>}
  <nav>{[0,1,2,3].map(button)}</nav></>
