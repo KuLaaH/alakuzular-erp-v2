@@ -11,19 +11,37 @@ type MapPoint={id:string;name:string;position:L.LatLngTuple};
 const normalize=(value:string)=>value.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
 const pointFor=(p:Producer):MapPoint=>({id:p.id,name:p.full_name,position:[p.location_latitude!,p.location_longitude!]});
 const markerIcon=L.divIcon({className:'producer-map-marker',html:'<span></span>',iconSize:[26,34],iconAnchor:[13,32],tooltipAnchor:[0,-28]});
-function LocationMap({points,selected,onSelect,current,fitSignal,onTileError}:{points:MapPoint[];selected:string;onSelect:(id:string)=>void;current:Coordinates|null;fitSignal:number;onTileError:(failed:boolean)=>void}){
+function LocationMap({satellite,onFailure,onView,points,selected,onSelect,current,fitSignal,onTileError}:{satellite:boolean;onFailure:()=>void;onView:(center:L.LatLng,zoom:number)=>void;points:MapPoint[];selected:string;onSelect:(id:string)=>void;current:Coordinates|null;fitSignal:number;onTileError:(failed:boolean)=>void}){
  const element=useRef<HTMLDivElement>(null),map=useRef<L.Map|null>(null),pins=useRef<L.LayerGroup|null>(null),userLayer=useRef<L.LayerGroup|null>(null),markers=useRef(new Map<string,L.Marker>());
+ const callbacks=useRef({onFailure,onView});callbacks.current={onFailure,onView};
  const selectRef=useRef(onSelect),tileRef=useRef(onTileError);selectRef.current=onSelect;tileRef.current=onTileError;
  useEffect(()=>{
   if(!element.current)return;
   const instance=L.map(element.current,{scrollWheelZoom:false,zoomControl:true,attributionControl:true}).setView([39,35],5);
   map.current=instance;
+  const moved=()=>callbacks.current.onView(instance.getCenter(),instance.getZoom());
+  instance.on('moveend',moved);moved();
   const tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors'});
   let failures=0;tiles.on('tileerror',()=>{if(++failures>=3)tileRef.current(true)});tiles.on('tileload',()=>{failures=0;tileRef.current(false)});tiles.addTo(instance);
   pins.current=L.layerGroup().addTo(instance);userLayer.current=L.layerGroup().addTo(instance);
   const observer=new ResizeObserver(()=>instance.invalidateSize({pan:false}));observer.observe(element.current);
   return()=>{observer.disconnect();instance.remove();map.current=null;pins.current=null;userLayer.current=null;markers.current.clear()};
  },[]);
+ useEffect(()=>{
+  const m=map.current;if(!m||!satellite)return;
+  const layer=L.tileLayer.wms('https://services.terrascope.be/wms/v2',{
+    layers:'WORLDCOVER_2021_S2_TCC',format:'image/png',transparent:true,version:'1.1.1',
+    maxNativeZoom:14,maxZoom:19,zIndex:2,updateWhenIdle:true,
+    attribution:'<a href="https://esa-worldcover.org/en/data-access" target="_blank" rel="noopener noreferrer">ESA WorldCover 2021</a>'
+  });
+  let live=true,loaded=false,errors=0;
+  function fail(){if(live){live=false;callbacks.current.onFailure()}}
+  const timer=window.setTimeout(()=>{if(!loaded)fail()},12000);
+  function success(){loaded=true;errors=0;window.clearTimeout(timer)}
+  function failure(){if(++errors>=3)fail()}
+  layer.on('tileload',success).on('tileerror',failure).addTo(m);
+  return()=>{live=false;window.clearTimeout(timer);layer.off('tileload',success).off('tileerror',failure);m.removeLayer(layer)};
+ },[satellite]);
  function fitAll(){const m=map.current;if(!m)return;const coords=points.map(p=>p.position);if(current)coords.push([current.location_latitude,current.location_longitude]);if(coords.length)m.fitBounds(L.latLngBounds(coords),{padding:[32,32],maxZoom:17,animate:false});}
  useEffect(()=>{
   if(!map.current||!pins.current)return;
@@ -56,6 +74,7 @@ function LocationMap({points,selected,onSelect,current,fitSignal,onTileError}:{p
 export default function ProducerMap({db,permissions,open}:{db:SupabaseClient;permissions:string[];open:(name:string)=>void}){
  const canManage=permissions.includes('producers.manage'),canRead=canManage||permissions.includes('producers.view');
  const [rows,setRows]=useState<Producer[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[reload,setReload]=useState(0),[search,setSearch]=useState(''),[filter,setFilter]=useState<'all'|'located'|'missing'>('all'),[includeInactive,setIncludeInactive]=useState(false),[selected,setSelected]=useState(''),[fitSignal,setFitSignal]=useState(0),[current,setCurrent]=useState<Coordinates|null>(null),[locating,setLocating]=useState(false),[gpsError,setGpsError]=useState(''),[tileError,setTileError]=useState(false);
+ const [satellite,setSatellite]=useState(false),[failed,setFailed]=useState(false),[view,setView]=useState({lat:39,lng:35,zoom:5});
  const mapPanel=useRef<HTMLElement>(null),locationLock=useRef(false);
  useEffect(()=>{let live=true;if(!canRead){setLoading(false);return}setLoading(true);setError('');void(async()=>{
  try{
@@ -69,6 +88,9 @@ export default function ProducerMap({db,permissions,open}:{db:SupabaseClient;per
  const matching=useMemo(()=>{const terms=normalize(search.trim()).split(/\s+/).filter(Boolean);return base.filter(r=>(filter==='all'||hasLocation(r)===(filter==='located'))&&terms.every(t=>normalize(r.full_name+' '+r.account_code).includes(t)))},[base,search,filter]);
  const points=useMemo(()=>matching.filter(hasLocation).map(pointFor),[matching]);
  const chosen=matching.find(p=>p.id===selected);
+ const target=chosen&&hasLocation(chosen)?pointFor(chosen).position:null;
+ const center=target?target.join(','):[view.lat,view.lng].join(',');
+ const google='https://www.google.com/maps/@?api=1&map_action=map&center='+encodeURIComponent(center)+'&zoom='+(target?18:Math.min(19,Math.max(2,Math.round(view.zoom))))+'&basemap=satellite';
  useEffect(()=>{if(selected&&!matching.some(p=>p.id===selected))setSelected('')},[matching,selected]);
  function choose(id:string,fromList=false){setSelected(id);if(fromList&&window.matchMedia('(max-width: 760px)').matches)mapPanel.current?.scrollIntoView({block:'start',behavior:'smooth'})}
  async function locate(){if(locationLock.current)return;locationLock.current=true;setLocating(true);setGpsError('');try{const value=await readGPS();setSelected('');setCurrent(value)}catch(e){setGpsError(e instanceof Error?e.message:'Konum alınamadı.')}finally{locationLock.current=false;setLocating(false)}}
@@ -91,12 +113,18 @@ export default function ProducerMap({db,permissions,open}:{db:SupabaseClient;per
  </section>
  <section className="panel producer-map-panel" ref={mapPanel}>
  <div className="producer-map-toolbar"><button type="button" className="secondary" disabled={!points.length&&!current} onClick={resetView}><MapIcon size={17}/> Tüm noktalar</button><button type="button" className="secondary" disabled={locating} onClick={()=>void locate()}><LocateFixed size={17}/> {locating?'Konum alınıyor…':'Konumumu göster'}</button></div>
+ <div className="producer-map-toolbar" role="group" aria-label="Harita görünümü">
+ {[false,true].map(mode=><button key={String(mode)} type="button" aria-pressed={satellite===mode} style={{flex:1}} className={satellite===mode?'':'secondary'} onClick={()=>{setFailed(false);setSatellite(mode)}}>{mode?'Uydu':'Yol haritası'}</button>)}
+ </div>
+ {failed&&<p className="muted" role="status">Uydu görüntüsü yüklenemedi. Yol haritasına dönüldü. Google Haritalar bağlantısını deneyebilirsiniz.</p>}
+ {satellite&&<small style={{display:'block',marginBottom:8}}>2021 uydu görüntüsü · 10 m çözünürlük</small>}
+ <a style={{display:'inline-block',color:'#12665e',fontWeight:600,padding:'6px 0 14px'}} href={google} target="_blank" rel="noopener noreferrer">{target?'Seçili noktayı':'Harita merkezini'} Google Haritalar’da uydu görünümünde aç ↗</a>
  {gpsError&&<p className="error" role="alert">{gpsError}</p>}
  {tileError&&<p className="muted">Harita görüntüsü yüklenemiyor. Bağlantıyı kontrol edin; kayıtlı konumlara listeden yol tarifi açabilirsiniz.</p>}
- <LocationMap points={points} selected={selected} onSelect={choose} current={current} fitSignal={fitSignal} onTileError={setTileError}/>
+ <LocationMap satellite={satellite} onFailure={()=>{setSatellite(false);setFailed(true)}} onView={(p,zoom)=>setView({lat:p.lat,lng:p.lng,zoom})} points={points} selected={selected} onSelect={choose} current={current} fitSignal={fitSignal} onTileError={setTileError}/>
  {!loading&&!points.length&&<p className="muted" style={{marginTop:8}}>{filter==='missing'?'Bu listede konumu eksik olan müstahsiller var.':search?'Aramaya uygun kayıtlı konum yok.':'Henüz görüntülenecek konum yok.'}</p>}
  {chosen?<div className="producer-map-selected"><div><strong>{chosen.full_name}</strong><small>{chosen.account_code}</small><LocationStatus p={chosen}/>{hasLocation(chosen)&&chosen.location_saved_at&&<small>{new Date(chosen.location_saved_at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})}</small>}</div>{hasLocation(chosen)?<LocationRoute p={chosen}/>:<span className="muted">Süt toplama ekranında veya müstahsil kartında konum eklenebilir.</span>}</div>:<div className="producer-map-hint"><Navigation size={16}/> Yol tarifi için haritadan veya listeden bir müstahsil seçin.</div>}
- <div className="producer-map-footer"><a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Harita hatası bildir</a><span>Yol tarifi Google Haritalar'da açılır.</span></div>
+ <div className="producer-map-footer">{satellite?<span>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>:<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Harita hatası bildir</a>}<span>Yol tarifi Google Haritalar'da açılır.</span></div>
  </section></div>
  <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:16}}>{permissions.includes('collection.create')&&<button className="secondary" onClick={()=>open('Süt toplama')}>Süt toplamaya dön</button>}{canManage&&<button className="secondary" onClick={()=>open('Müstahsiller')}>Müstahsil kartları</button>}</div>
  </>
