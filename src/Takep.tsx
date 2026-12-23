@@ -2,6 +2,12 @@ import {useEffect,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 type Item={id:string;name:string;code:string;liters:number;gross:number;pending:number;limit:number;amount:number|null;date:string|null;stale:boolean};
 const tl=(v:number)=>Number(v).toLocaleString('tr-TR',{style:'currency',currency:'TRY'});
+function parseTL(value:string){
+ const s=value.trim().replace(/\s*TL$/i,'').trim();
+ if(!/^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/.test(s)&&!/^\d+\.\d{1,2}$/.test(s))return NaN;
+ const n=Number(/^\d+\.\d{1,2}$/.test(s)?s:s.replace(/\./g,'').replace(',','.'));
+ return Number.isSafeInteger(Math.round(n*100))&&n>0?n:NaN
+}
 export default function Takep({db,month,close}:{db:SupabaseClient;month:string;close:()=>void}){
  const [rows,R]=useState<Item[]>([]),[version,V]=useState(0),[q,Q]=useState(''),[err,E]=useState(''),[busy,B]=useState(true),[target,T]=useState<Item|null>(null),[value,A]=useState(''),[day,D]=useState(''),[status,S]=useState(''),[notice,N]=useState('');
  const ref=useRef<HTMLDialogElement>(null),lock=useRef(false);
@@ -10,9 +16,9 @@ export default function Takep({db,month,close}:{db:SupabaseClient;month:string;c
  useEffect(()=>{let live=true;B(true);R([]);E('');
  void (async()=>{try{const {data,error}=await db.rpc('takep_review',{p_month:month+'-01'});if(error)throw Error(error.message);if(live)R(data??[])}catch(e){if(live)E(e instanceof Error?e.message:'Liste alınamadı.')}finally{if(live)B(false)}})();
  return()=>{live=false}},[db,month,version]);
- const raw=value.trim().replace(',','.');
- const amount=status==='none'?0:status==='yes'&&/^\d+(\.\d{1,2})?$/.test(raw)&&Number(raw)>0?Number(raw):NaN;
- const valid=!!target&&day.slice(0,7)===month&&day<=today&&amount>=0&&amount<=target.limit;
+ const input=parseTL(value);
+ const amount=status==='none'?0:status==='debt'&&target?Math.min(input,Number(target.limit)):status==='yes'?input:NaN;
+ const valid=!!target&&day.slice(0,7)===month&&day<=today&&(status==='none'||amount>0)&&amount<=target.limit;
  async function save(){
  if(!target||!valid||lock.current)return;
  if(!window.confirm(target.name+' · '+day+'\n'+(amount>0?tl(amount)+' Bağ-Kur kesintisi cari hesaptan düşülsün mü?':'Kesinti gerekmediği kaydedilsin mi?')+'\nTAKEP sonucunu ve önceki kayıtları kontrol edin.'))return;
@@ -30,10 +36,14 @@ export default function Takep({db,month,close}:{db:SupabaseClient;month:string;c
  {notice&&<p role="status">{notice}</p>}{err&&<p className="error" role="alert">{err}</p>}
  {busy?<p>İşleniyor…</p>:target?<div style={{display:'grid',gap:12,marginTop:15}}>
  <b>{target.name} · {target.code}</b><span>{target.liters} L · Brüt {tl(target.gross)} · %2 üst sınır {tl(target.limit)}</span>
- <small>Ayın tamamı için tek kesinti girin. Avans üzerinden ayrıca kesinti yapmayın. SGK’nın belirlediği kesintiyi girin, toplam prim borcunu girmeyin.</small>
+ <small>Ayın tamamı için tek kesinti girin. Avans üzerinden ayrıca kesinti yapmayın. TAKEP’te ürün alım bedelinin aylık brüt tutarla aynı olduğunu kontrol edin.</small>
  <label>İşlem tarihi<input type="date" value={day} min={month+'-01'} max={today} onChange={e=>D(e.target.value)}/></label>
- <label>TAKEP sonucu<select value={status} onChange={e=>{S(e.target.value);A('')}}><option value="">Seçin</option><option value="none">Kesinti gerekmiyor</option><option value="yes">Kesinti gerekiyor</option></select></label>
- {status==='yes'&&<><label>TAKEP kesinti tutarı (TL)<input inputMode="decimal" value={value} onChange={e=>A(e.target.value)}/></label>{amount>target.limit&&<p className="error">Aylık üst sınır aşılıyor.</p>}</>}
+ <label>TAKEP sonucu<select value={status} onChange={e=>{S(e.target.value);A('')}}><option value="">Seçin</option><option value="none">Kesinti gerekmiyor</option><option value="yes">Net kesinti tutarını gir</option><option value="debt">Borç tutarından hesapla</option></select></label>
+ {status==='debt'&&<><label>TAKEP borç tutarı (TL)<input inputMode="decimal" value={value} onChange={e=>A(e.target.value)}/></label>
+ <small>Borç tutarı ile aylık brüt bedelin %2’sinden düşük olanı kullanılır. Borç tutarı kaydedilmez.</small>
+ {amount>0&&<b>Net kesinti {tl(amount)} · TAKEP’teki net tutarla karşılaştırın.</b>}</>}
+ {value.trim()&&!Number.isFinite(input)&&<span role="alert">Geçerli bir tutar girin. Örnek 1.250,50</span>}
+ {status==='yes'&&<><label>TAKEP net kesinti tutarı (TL)<input inputMode="decimal" value={value} onChange={e=>A(e.target.value)}/></label>{amount>target.limit&&<p className="error">Aylık üst sınır aşılıyor.</p>}</>}
  <button disabled={!valid} onClick={()=>void save()}>{amount===0?'Sonucu kaydet':'Kesintiyi cari hesaba işle'}</button><button className="secondary" onClick={()=>{T(null);E('')}}>Listeye dön</button></div>:<>
  <p>Tüm gruplar · {rows.length} kişi · Kontrol bekleyen {rows.filter(r=>r.amount==null||r.stale).length} · İşlenen {tl(rows.reduce((sum,r)=>sum+Number(r.amount??0),0))}</p>
  <input type="search" placeholder="Ad veya cari kod" value={q} onChange={e=>Q(e.target.value)}/>
