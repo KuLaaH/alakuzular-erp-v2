@@ -91,7 +91,7 @@ export default function Dashboard({db,permissions,open}:{db:SupabaseClient;permi
 .erp-overview .erp-sections p{margin:7px 0}
 @media(max-width:1200px){.erp-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.erp-sections{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.erp-metrics,.erp-sections{gap:9px}.erp-metrics .panel{padding:11px;display:flex;flex-direction:column;align-items:start;justify-content:space-between}.erp-metrics .panel svg{display:none}.erp-metrics strong{font-size:22px!important}.erp-overview .pagehead h1{margin:0}.erp-overview .erp-sections small{font-size:11px}}
-`}</style><div className="ak-banner"><div><h1>İşletme özeti</h1><p>{data?.settings?.company_name??'Alakuzular Gıda'}</p></div><Farm/></div>{can('collection.view_all')&&can('users.manage')&&can('producers.view')&&<FleetWatch db={db}/>}<div className="pagehead"><div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',width:'100%',maxWidth:480,minWidth:0}}><DayPicker label="İş günü" value={date} onChange={D} today={dayAt(new Date())} max={dayAt(new Date())}/><button className="secondary" onClick={()=>R(x=>x+1)}><RefreshCw size={16}/> Yenile</button></div></div>
+`}</style><div className="ak-banner"><div><h1>İşletme özeti</h1><p>{data?.settings?.company_name??'Alakuzular Gıda'}</p></div><Farm/></div><div className="pagehead"><div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',width:'100%',maxWidth:480,minWidth:0}}><DayPicker label="İş günü" value={date} onChange={D} today={dayAt(new Date())} max={dayAt(new Date())}/><button className="secondary" onClick={()=>R(x=>x+1)}><RefreshCw size={16}/> Yenile</button></div></div>
  {loading?<section className="panel">Veriler yükleniyor…</section>:data&&<>{data.failed&&<p className="error" role="alert">Bazı veriler alınamadı. — işareti eksik veriyi veya hesaplanamayan değeri gösterir; sıfır değildir.</p>}{(data.alerts.length>0||!data.settings||data.failed)&&<section className="panel" style={{marginBottom:16}}><h3>İşletme uyarıları · {data.alerts.length}</h3><p className="muted">Yetkinize açık veriler · seçili iş günü ve anlık stoklar. Güncel ayar eşikleri kullanılır.</p>{!data.settings&&<p className="error">Uyarı eşikleri okunamadı; eşik bazlı kontroller tamamlanamadı.</p>}{!data.alerts.length&&<p>{data.failed?'Kontroller eksik; uyarı yok sonucu doğrulanamadı.':'Kontrol edilen verilerde uyarı bulunmadı.'}</p>}{data.alerts.map(a=><div key={a.key} style={{borderBottom:'1px solid #e4eaf0',padding:'12px 0'}}><strong className={a.critical?'error':''}>{a.title}</strong><p>{a.detail}</p><button className="secondary" onClick={()=>open(a.module)}>İlgili ekranı aç</button></div>)}</section>}<div className="erp-metrics">{data.metrics.map(m=><section className="panel" key={m.label}><m.icon size={24} color="#176b68"/><p className="muted">{m.label}</p><div><strong style={{fontSize:28}}>{m.unit==='L'?<Liters value={m.value} text={fmt(m.value)}/>:fmt(m.value)}</strong> <small>{m.unit}</small></div></section>)}</div>
  <div className="erp-sections">{data.days&&<section className="panel" style={{marginBottom:20}}><h3>Süt toplama · Son 7 iş günü</h3><div style={{display:'flex',gap:12,flexWrap:'wrap'}}><b>Seçili gün</b><span><Sun size={16}/> Sabah: <b>{fmt(current?.morning??null)} L</b></span><span><Moon size={16}/> Akşam: <b>{fmt(current?.evening??null)} L</b></span></div><div style={{display:'flex',gap:3,height:155,alignItems:'stretch',marginTop:20}}>{data.days.map(d=><div key={d.date} style={{flex:1,minWidth:0,display:'flex',flexDirection:'column',justifyContent:'flex-end',textAlign:'center'}}><div style={{display:'flex',alignItems:'flex-end',justifyContent:'center',gap:3,height:120}}>{[d.morning,d.evening].map((v,i)=><div key={i} title={(i?'Akşam: ':'Sabah: ')+fmt(v)+' L'} style={{height:(v/max*100)+'%',width:'35%',background:i?'#647b9b':'#17847e',borderRadius:'4px 4px 0 0'}}/>)}</div><small style={{marginTop:8}}>{shortDate(d.date)}</small></div>)}</div><p className="muted">Sabah: yeşil · Akşam: mavi · Türkiye iş günü 05:00–ertesi gün 04:59</p></section>}
  {data.pending.length>0&&<section className="panel" style={{marginBottom:20}}><h3>İşlem bekleyen kayıtlar · anlık</h3>{data.overdue!==null&&data.overdue>0&&<p className="error">{fmt(data.overdue)} parti dolumda gecikmiş.</p>}{data.pending.map(p=><div key={p.label} style={{display:'flex',alignItems:'center',gap:10,padding:'12px 0',borderBottom:'1px solid #e4eaf0'}}><Clock size={18} color="#a77919"/><span style={{flex:1}}>{p.label}</span><b>{fmt(p.count)}</b></div>)}</section>}
@@ -147,11 +147,11 @@ function FleetMap({cars,choose}:{cars:FleetCar[];choose:(s:string)=>void}){
  },[data,choose])
  return <div className="ft-map"><strong>Son alım noktaları · {points.length}/{cars.length}</strong><p>Müstahsilin kayıtlı konumu gösterilir. Araç GPS takibi yok.</p>{points.length?<div ref={ref} style={{height:260,borderRadius:16,zIndex:0}}/>:<p>Konumu kayıtlı son alım yok.</p>}</div>
 }
-function FleetWatch({db}:{db:SupabaseClient}){
- const [shown,toggle]=useState(false),[demo,preview]=useState(false),[raw,save]=useState<Snapshot|null>(null),[failed,fail]=useState(false),[selected,choose]=useState(''),[tick,refresh]=useState(0),[map,showMap]=useState(false)
+export function FleetWatch({db}:{db:SupabaseClient}){
+ const [demo,preview]=useState(false),[raw,save]=useState<Snapshot|null>(null),[failed,fail]=useState(false),[selected,choose]=useState(''),[tick,refresh]=useState(0),[map,showMap]=useState(false)
  const dialog=useRef<HTMLDialogElement>(null)
  useEffect(()=>{
-  if(!shown||demo)return
+  if(demo)return
   let live=true,busy=false
   async function read(){
    if(busy||document.hidden)return
@@ -166,15 +166,15 @@ function FleetWatch({db}:{db:SupabaseClient}){
   const timer=setInterval(read,30000)
   document.addEventListener('visibilitychange',read)
   return()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',read)}
- },[shown,demo,tick,db])
+ },[demo,tick,db])
  const source=demo?sample():raw
  const cars=source?.cars.map((c,i)=>carData(c,source.day,i))??[]
  const current=cars.find(c=>c.plate===selected)
  useEffect(()=>{if(current&&!dialog.current?.open)dialog.current?.showModal()},[current?.plate])
  const total=cars.reduce((s,c)=>s+c.onboard,0),daily=cars.flatMap(c=>c.daily)
  return <section className="ft"><style>{fleetCSS}</style>
- <button type="button" className="ft-top" aria-expanded={shown} onClick={()=>toggle(!shown)}><Truck size={23}/><span>Canlı süt toplama takibi<small>Araçlar · Toplayıcılar · Son alım noktaları</small></span><b>{shown?'Kapat':'Takibi aç'}</b></button>
- {shown&&<div className="ft-body">
+ <div className="ft-top"><Truck size={23}/><span>Canlı süt toplama takibi<small>Araçlar · Toplayıcılar · Son alım noktaları</small></span></div>
+ <div className="ft-body">
  <div className="ft-line"><strong>{demo?'ÖRNEK VERİ · 5 araç':failed?'Bağlantı hatası · Veriler güncel olmayabilir':raw?'● 30 sn arayla yenilenir':'Veriler yükleniyor…'}</strong>
  <button onClick={()=>{choose('');preview(!demo)}}>{demo?'Gerçek verilere dön':'5 araçlı demo'}</button></div>
  {!demo&&<div className="ft-line"><small>{raw?'Son güncelleme '+clock(raw.at):''}</small><button onClick={()=>refresh(tick+1)}><RefreshCw size={14}/> Yenile</button></div>}
@@ -204,12 +204,12 @@ function FleetWatch({db}:{db:SupabaseClient}){
  {r.items.map(m=><div className="ft-row" key={m.pid+m.at}><small>{clock(m.at)}</small><span>{m.name}{m.by&&m.by!==r.driver&&<small>Kaydeden {m.by}</small>}</span><b>{fmt(Number(m.litres))} L</b></div>)}
  {r.route&&<details><summary>Vardiyada alım yapılmayanlar ({r.remaining.length})</summary>{r.remaining.map((n,i)=><p key={i}>{n}</p>)}</details>}</section>)}</dialog>}
  </>}
- </div>}</section>
+ </div></section>
 }
 const fleetCSS=`
 .ft{margin:14px 0 20px;border-radius:20px;box-shadow:0 5px 18px #143a3810;background:white;border:1px solid #d8e7e4;overflow:hidden;color:#15354a;font-variant-numeric:tabular-nums}
 .ft button{min-height:36px;padding:7px 11px;background:#eff7f6;color:#10665e;border:1px solid #d3e6e2;border-radius:11px;display:inline-flex;align-items:center;gap:6px;font-size:13px;width:auto}
-.ft button.ft-top{background:linear-gradient(106deg,#102f49,#085e57);color:white;display:flex;width:100%;text-align:left;gap:14px;padding:18px;border:none;border-radius:0;font-size:18px}
+.ft .ft-top{background:linear-gradient(106deg,#102f49,#085e57);color:white;display:flex;width:100%;text-align:left;gap:14px;padding:18px;border:none;border-radius:0;font-size:18px}
 .ft-top span{flex:1}.ft .ft-top small{color:#c8ebe6;margin-top:4px}.ft-top b{background:#ffffff20;padding:8px;border-radius:10px;font-size:13px}
 .ft small,.ft p{display:block;color:#526c77;font-size:13px;font-weight:400;line-height:1.45}.ft p{margin:8px 0 14px}
 .ft-body{padding:16px}.ft-line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:4px 0;width:100%}.ft-line h3{margin:0}.ft-line>strong{color:#096d61;font-size:14px}
@@ -220,5 +220,5 @@ const fleetCSS=`
 .ft-track,.ft-track span{display:block;height:8px;border-radius:9px;width:100%;background:#e9eff2}.ft-last{border-top:1px solid #e3ebec;padding-top:10px;margin-top:6px;width:100%;display:flex;justify-content:space-between;align-items:center}.ft-last b{font-size:20px}
 .ft dialog{margin:auto;width:min(480px,94vw);max-height:80dvh;border:none;border-radius:20px;padding:18px;color:#15354a}.ft dialog::backdrop{background:#05243d80}.ft dialog section,.ft-map{margin-top:14px;padding:12px;background:#f3f8f8;border-radius:14px}.ft-row{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:10px 0;border-top:1px solid #dae5e5}.ft summary{padding:10px 0;color:#096d61;cursor:pointer}
 .ft-pin b{display:grid;place-items:center;width:30px;height:30px;border:2px solid white;border-radius:50%;color:white;box-shadow:0 2px 6px #112c4870}
-@media(max-width:550px){.ft-body{padding:10px}.ft button.ft-top{padding:13px;gap:8px;font-size:16px}.ft-summary div{padding:9px}.ft small{font-size:12px}.ft-top svg{display:none}.ft-summary{grid-template-columns:repeat(2,minmax(0,1fr));overflow-wrap:anywhere}}
+@media(max-width:550px){.ft-body{padding:10px}.ft .ft-top{padding:13px;gap:8px;font-size:16px}.ft-summary div{padding:9px}.ft small{font-size:12px}.ft-top svg{display:none}.ft-summary{grid-template-columns:repeat(2,minmax(0,1fr));overflow-wrap:anywhere}}
 `;
