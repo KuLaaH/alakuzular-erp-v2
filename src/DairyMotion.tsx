@@ -2,7 +2,7 @@ import {useEffect,useRef} from 'react';
 
 const farm=`<svg class="ak-land" viewBox="0 0 600 405" aria-hidden="true">
 <defs><linearGradient id="ak-metal" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="#f0faf9"/><stop offset="1" stop-color="#85b4b7"/></linearGradient><g id="ak-tree"><path stroke="#456452" stroke-width="5" d="M0 0v-34"/><ellipse cy="-44" rx="13" ry="37" fill="#13796a"/><ellipse cx="-4" cy="-49" rx="8" ry="29" fill="#419b76"/></g><path id="ak-blade" d="M454 171L450 118L459 106L462 121L459 171Z" fill="white"/></defs>
-<circle cx="480" cy="93" r="63" fill="#fff4bc"/><circle cx="480" cy="93" r="76" fill="#fff7ce55"/>
+<g class="ak-sun"><circle cx="480" cy="93" r="76" fill="currentColor" opacity=".24"/><circle cx="480" cy="93" r="58" fill="currentColor"/></g>
 <g class="ak-cloud" fill="#ffffffbc"><path id="ak-c" d="M25 120q2-22 31-20q24-48 58-5q27-5 33 25Z"/><use href="#ak-c" transform="translate(266 6) scale(.62)"/></g>
 <path fill="#78b9ab" d="M0 170Q80 118 190 186T412 170T610 152V400H0"/>
 <path fill="#b8d886" d="M0 217Q160 130 366 216T610 196V400H0"/>
@@ -18,7 +18,20 @@ const farm=`<svg class="ak-land" viewBox="0 0 600 405" aria-hidden="true">
 export const farmCSS=`
 .ak-farm{position:absolute;bottom:0;right:0;pointer-events:none;overflow:hidden;width:100%}
 .ak-land{width:100%;display:block}
-.ak-truck{animation:akDrive 16s linear -7s infinite}
+.ak-banner .ak-farm{-webkit-mask-image:linear-gradient(to right,transparent,#000 19%);mask-image:linear-gradient(to right,transparent,#000 19%)}
+.ak-truck,.ak-sun{animation:akDrive 16s linear -7s infinite}
+.ak-sun{animation-name:akDay;color:#fff4bc}
+@keyframes akDay{
+0%{transform:translate(-390px,185px);color:#ffad67}
+12%{transform:translate(-345px,69px);color:#ffbb69}
+25%{transform:translate(-280px,10px);color:#ffe194}
+38%{transform:translate(-218px,-8px);color:#fff2b4}
+50%{transform:translate(-160px,-12px);color:#fff9cf}
+62%{transform:translate(-102px,-8px);color:#fff2b4}
+75%{transform:translate(-40px,10px);color:#ffde91}
+88%{transform:translate(25px,69px);color:#ffae67}
+100%{transform:translate(60px,185px);color:#ff9961}
+}
 .ak-cloud{animation:akFloat 12s ease-in-out infinite alternate}
 .ak-mill{transform-origin:457px 171px;animation:akSpin 10s linear infinite}
 @media(prefers-reduced-motion:reduce){.ak-farm *{animation:none!important}.ak-truck{transform:translateX(340px)}}
