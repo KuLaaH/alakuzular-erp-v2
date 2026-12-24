@@ -4,7 +4,7 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import {MapPin,LocateFixed,RefreshCw,Search,Map as MapIcon,Navigation,Users} from 'lucide-react';
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import {hasLocation,locationFields,LocationRoute,LocationStatus,readGPS,type Coordinates,type ProducerCoordinates} from './ProducerLocation';
+import {uploadLocation,hasLocation,locationFields,LocationRoute,LocationStatus,readGPS,type Coordinates,type ProducerCoordinates} from './ProducerLocation';
 
 type Producer={id:string;account_code:string;full_name:string;is_active:boolean}&ProducerCoordinates;
 type MapPoint={id:string;name:string;position:L.LatLngTuple};
@@ -93,6 +93,22 @@ export default function ProducerMap({db,permissions,open}:{db:SupabaseClient;per
  const google='https://www.google.com/maps/@?api=1&map_action=map&center='+encodeURIComponent(center)+'&zoom='+(target?18:Math.min(19,Math.max(2,Math.round(view.zoom))))+'&basemap=satellite';
  useEffect(()=>{if(selected&&!matching.some(p=>p.id===selected))setSelected('')},[matching,selected]);
  function choose(id:string,fromList=false){setSelected(id);if(fromList&&window.matchMedia('(max-width: 760px)').matches)mapPanel.current?.scrollIntoView({block:'start',behavior:'smooth'})}
+ const canPin=canManage||(canRead&&permissions.includes('collection.create'));
+ const [pinNotice,setPinNotice]=useState('');
+ async function pin(p:Producer){
+ if(!canPin||!p.is_active||hasLocation(p)||locationLock.current)return;
+ if(!navigator.onLine){setGpsError('Çevrimdışı konum eklemek için Süt toplama ekranını kullanın.');return}
+ locationLock.current=true;setLocating(true);setGpsError('');setPinNotice('');
+ try{
+ const coords=await readGPS();
+ if(!window.confirm(p.full_name+' · '+p.account_code+' için bulunduğunuz konum kaydedilsin mi?\nGPS hassasiyeti yaklaşık '+Math.round(coords.location_accuracy)+' metre.'))return;
+ const {changed,...saved}=await uploadLocation(db,p.id,coords,false);
+ setRows(old=>old.map(row=>row.id===p.id?{...row,...saved}:row));
+ setFilter(f=>f==='missing'?'all':f);
+ setPinNotice(p.full_name+(changed?' için konum kaydedildi.':' için daha önce kaydedilen konum korundu.'));
+ }catch(e){setGpsError((e as {message?:string})?.message||'Konum kaydedilemedi.')}
+ finally{locationLock.current=false;setLocating(false)}
+ }
  async function locate(){if(locationLock.current)return;locationLock.current=true;setLocating(true);setGpsError('');try{const value=await readGPS();setSelected('');setCurrent(value)}catch(e){setGpsError(e instanceof Error?e.message:'Konum alınamadı.')}finally{locationLock.current=false;setLocating(false)}}
  function resetView(){setSelected('');setFitSignal(n=>n+1)}
  if(!canRead)return <section className="panel"><p>Bu ekranı görüntüleme yetkiniz bulunmuyor.</p></section>;
@@ -119,11 +135,11 @@ export default function ProducerMap({db,permissions,open}:{db:SupabaseClient;per
  {failed&&<p className="muted" role="status">Uydu görüntüsü yüklenemedi. Yol haritasına dönüldü. Google Haritalar bağlantısını deneyebilirsiniz.</p>}
  {satellite&&<small style={{display:'block',marginBottom:8}} role="status">{waiting?'Uydu görüntüsü yükleniyor…':'2021 uydu görüntüsü · 10 m çözünürlük'}</small>}
  <a style={{display:'inline-block',color:'#12665e',fontWeight:600,padding:'6px 0 14px'}} href={google} target="_blank" rel="noopener noreferrer">{target?'Seçili noktayı':'Harita merkezini'} Google Haritalar’da uydu görünümünde aç ↗</a>
- {gpsError&&<p className="error" role="alert">{gpsError}</p>}
+ {pinNotice&&<p role="status">{pinNotice}</p>}{gpsError&&<p className="error" role="alert">{gpsError}</p>}
  {tileError&&<p className="muted">Harita görüntüsü yüklenemiyor. Bağlantıyı kontrol edin; kayıtlı konumlara listeden yol tarifi açabilirsiniz.</p>}
  <LocationMap satellite={satellite} onLoaded={()=>setWaiting(false)} onFailure={()=>{setWaiting(false);setSatellite(false);setFailed(true)}} onView={(p,zoom)=>setView({lat:p.lat,lng:p.lng,zoom})} points={points} selected={selected} onSelect={choose} current={current} fitSignal={fitSignal} onTileError={setTileError}/>
  {!loading&&!points.length&&<p className="muted" style={{marginTop:8}}>{filter==='missing'?'Bu listede konumu eksik olan müstahsiller var.':search?'Aramaya uygun kayıtlı konum yok.':'Henüz görüntülenecek konum yok.'}</p>}
- {chosen?<div className="producer-map-selected"><div><strong>{chosen.full_name}</strong><small>{chosen.account_code}</small><LocationStatus p={chosen}/>{hasLocation(chosen)&&chosen.location_saved_at&&<small>{new Date(chosen.location_saved_at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})}</small>}</div>{hasLocation(chosen)?<LocationRoute p={chosen}/>:<span className="muted">Süt toplama ekranında veya müstahsil kartında konum eklenebilir.</span>}</div>:<div className="producer-map-hint"><Navigation size={16}/> Yol tarifi için haritadan veya listeden bir müstahsil seçin.</div>}
+ {chosen?<div className="producer-map-selected"><div><strong>{chosen.full_name}</strong><small>{chosen.account_code}</small><LocationStatus p={chosen}/>{hasLocation(chosen)&&chosen.location_saved_at&&<small>{new Date(chosen.location_saved_at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})}</small>}</div>{hasLocation(chosen)?<LocationRoute p={chosen}/>:canPin&&chosen.is_active?<button type="button" disabled={locating||loading} onClick={()=>void pin(chosen)}><MapPin size={17}/>{locating?'Konum alınıyor…':'Konum ekle'}</button>:<span className="muted">Konum kayıtlı değil.</span>}</div>:<div className="producer-map-hint"><Navigation size={16}/> Yol tarifi için haritadan veya listeden bir müstahsil seçin.</div>}
  <div className="producer-map-footer">{satellite?<span>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>:<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Harita hatası bildir</a>}<span>Yol tarifi Google Haritalar'da açılır.</span></div>
  </section></div>
  <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:16}}>{permissions.includes('collection.create')&&<button className="secondary" onClick={()=>open('Süt toplama')}>Süt toplamaya dön</button>}{canManage&&<button className="secondary" onClick={()=>open('Müstahsiller')}>Müstahsil kartları</button>}</div>
