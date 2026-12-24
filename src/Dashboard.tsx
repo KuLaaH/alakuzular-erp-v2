@@ -109,15 +109,6 @@ type Snapshot={day:string;at:string;cars:Car[]}
 const palette=['#007b69','#4264bf','#ad5b10','#874baf','#ba4166']
 const clock=(s:string)=>new Date(s).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'})
 const sumMilk=(items:Stop[])=>items.reduce((s,i)=>s+Number(i.litres),0)
-function sample():Snapshot{
- const day='2026-12-24'
- const cars=['Ahmet Yılmaz','Mehmet Kaya','Ali Demir','Hasan Çelik','Mustafa Aydın'].map((assigned,i)=>{
- const route=['Ladik','Kadınhanı','Sarayönü','Altınekin','Çeşmelisebil'][i]
- const items=Array.from({length:[6,5,4,7,0][i]},(_,j)=>({name:['Selim','Ömer','Fatma','Emine','Osman','Ayşe','İsmail'][j]+' '+['Koç','Acar','Öz','Ak','Yıldız'][i],by:assigned,pid:i+'-'+j,at:day+'T'+(11-i%2)+':'+String(54-j*8-i).padStart(2,'0')+':00+03:00',litres:160+((i*71+j*57)%295),lat:[38.19,38.24,38.26,38.31,38.45][i],lng:[32.37,32.21,32.4,32.87,32.53][i]}))
- return {assigned,plate:'42 AK '+(101+i),capacity:2500,runs:i===4?[]:[{id:String(i),day,shift:'MORNING',driver:assigned,route,state:['ACTIVE','ACTIVE','COMPLETED','DELIVERED'][i],remaining:i<2?['Zeynep Arı','Yusuf Can']:[],items}]}
- })
- return {day,at:day+'T11:56:00+03:00',cars}
-}
 function carData(car:Car,day:string,i:number){
  const latest=car.runs[0],open=car.runs.filter(r=>r.state!=='DELIVERED')
  const onboard=sumMilk(open.flatMap(r=>r.items))
@@ -148,10 +139,9 @@ function FleetMap({cars,choose}:{cars:FleetCar[];choose:(s:string)=>void}){
  return <div className="ft-map"><strong>Son alım noktaları · {points.length}/{cars.length}</strong><p>Müstahsilin kayıtlı konumu gösterilir. Araç GPS takibi yok.</p>{points.length?<div ref={ref} style={{height:260,borderRadius:16,zIndex:0}}/>:<p>Konumu kayıtlı son alım yok.</p>}</div>
 }
 export function FleetWatch({db}:{db:SupabaseClient}){
- const [demo,preview]=useState(false),[raw,save]=useState<Snapshot|null>(null),[failed,fail]=useState(false),[selected,choose]=useState(''),[tick,refresh]=useState(0),[map,showMap]=useState(false)
+ const [raw,save]=useState<Snapshot|null>(null),[failed,fail]=useState(false),[selected,choose]=useState(''),[tick,refresh]=useState(0),[map,showMap]=useState(false)
  const dialog=useRef<HTMLDialogElement>(null)
  useEffect(()=>{
-  if(demo)return
   let live=true,busy=false
   async function read(){
    if(busy||document.hidden)return
@@ -166,8 +156,8 @@ export function FleetWatch({db}:{db:SupabaseClient}){
   const timer=setInterval(read,30000)
   document.addEventListener('visibilitychange',read)
   return()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',read)}
- },[demo,tick,db])
- const source=demo?sample():raw
+ },[tick,db])
+ const source=raw
  const cars=source?.cars.map((c,i)=>carData(c,source.day,i))??[]
  const current=cars.find(c=>c.plate===selected)
  useEffect(()=>{if(current&&!dialog.current?.open)dialog.current?.showModal()},[current?.plate])
@@ -175,9 +165,8 @@ export function FleetWatch({db}:{db:SupabaseClient}){
  return <section className="ft"><style>{fleetCSS}</style>
  <div className="ft-top"><Truck size={23}/><span>Canlı süt toplama takibi<small>Araçlar · Toplayıcılar · Son alım noktaları</small></span></div>
  <div className="ft-body">
- <div className="ft-line"><strong>{demo?'ÖRNEK VERİ · 5 araç':failed?'Bağlantı hatası · Veriler güncel olmayabilir':raw?'● 30 sn arayla yenilenir':'Veriler yükleniyor…'}</strong>
- <button onClick={()=>{choose('');preview(!demo)}}>{demo?'Gerçek verilere dön':'5 araçlı demo'}</button></div>
- {!demo&&<div className="ft-line"><small>{raw?'Son güncelleme '+clock(raw.at):''}</small><button onClick={()=>refresh(tick+1)}><RefreshCw size={14}/> Yenile</button></div>}
+ <div className="ft-line"><strong>{failed?'Bağlantı hatası · Veriler güncel olmayabilir':raw?'● 30 sn arayla yenilenir':'Veriler yükleniyor…'}</strong>
+ <small>{raw?'Son güncelleme '+clock(raw.at):''}</small><button onClick={()=>refresh(tick+1)}><RefreshCw size={14}/> Yenile</button></div>
  {source&&<>
  <div className="ft-summary"><div><small>Araçlarda · tahmini</small><strong>{fmt(total)} L</strong><small>{fmt(total/1000)} m³ · {cars.filter(c=>c.onboard>0).length} yüklü araç</small></div>
  <div><small>Toplanan · {shortDate(source.day)}</small><strong>{fmt(sumMilk(daily))} L</strong><small>{new Set(daily.map(d=>d.pid)).size} müstahsil</small></div></div>
@@ -196,7 +185,7 @@ export function FleetWatch({db}:{db:SupabaseClient}){
  <span className="ft-last">{c.last?clock(c.last.at)+' · '+c.last.name:'Henüz alım yok'} <b>›</b></span>
  </button>})}</div>
  {current&&<dialog ref={dialog} onClose={()=>choose('')} aria-label="Araç detayları">
- <div className="ft-line"><h3>{demo?'Demo · ':''}{current.plate}</h3><button onClick={()=>dialog.current?.close()}>Kapat</button></div>
+ <div className="ft-line"><h3>{current.plate}</h3><button onClick={()=>dialog.current?.close()}>Kapat</button></div>
  <p>Araçta {fmt(current.onboard)} L · Kapasite {fmt(current.capacity)} L</p>
  {!current.runs.length&&<p>{current.assigned} · Henüz kayıt yok.</p>}
  {current.runs.map(r=><section key={r.id}><strong>{r.driver} · {shortDate(r.day)} {r.shift==='MORNING'?'Sabah':'Akşam'}</strong>
