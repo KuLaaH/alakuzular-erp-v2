@@ -238,6 +238,7 @@ function waPhone(raw:string|null){
 }
 type WaRow={id:string;name:string;phone:string;am:number;pm:number;active:boolean;milk:boolean};
 function WaPanel({db,day}:{db:SupabaseClient;day:string}){
+ const [morning,setMorning]=useState(()=>{const h=new Date(Date.now()+10800000).getUTCHours();return h>=5&&h<16});
  const [show,toggle]=useState(false),[custom,mode]=useState(false),[draft,write]=useState(''),[search,query]=useState('');
  const [rows,setRows]=useState<WaRow[]>([]),[status,note]=useState(''),[selected,pick]=useState<string[]>([]),[opened,mark]=useState<string[]>([]);
  const [batch,start]=useState<WaRow[]>([]),[revision,reload]=useState(0);
@@ -262,26 +263,27 @@ function WaPanel({db,day}:{db:SupabaseClient;day:string}){
   }).catch(()=>{if(live)note('Liste alınamadı. Bağlantıyı ve yetkileri kontrol edin.')});
   return()=>{live=false};
  },[db,day,show,revision]);
- const visible=rows.filter(p=>(custom?p.active:p.milk)&&p.name.toLocaleLowerCase('tr').includes(search.trim().toLocaleLowerCase('tr')));
+ const visible=rows.filter(p=>(custom?p.active:morning?p.am>0:p.pm>0)&&p.name.toLocaleLowerCase('tr').includes(search.trim().toLocaleLowerCase('tr')));
  const fmt=(v:number)=>v.toLocaleString('tr-TR')+' L';
- const summary=(p:WaRow)=>'Sabah '+fmt(p.am)+' · Akşam '+fmt(p.pm)+' · Toplam '+fmt(p.am+p.pm);
+ const summary=(p:WaRow)=>morning?'Sabah süt alımı: '+fmt(p.am):'Akşam süt alımı: '+fmt(p.pm)+'\nGünün toplamı: '+fmt(p.am+p.pm);
  const message=(p:WaRow)=>custom?draft.trim().replaceAll('{ad}',()=>p.name):'ALAKUZULAR GIDA\nSayın '+p.name+',\n'+day.split('-').reverse().join('.')+' tarihli süt alımınız\n'+summary(p)+'\nBereketli kazançlar dileriz.';
  const current=batch[0];
  function reset(){pick([]);start([]);query('')}
  return <div style={{marginBottom:12}}>
  <button className="secondary" onClick={()=>{reset();toggle(!show)}}>{show?'Mesajları kapat':'WhatsApp mesajları'}</button>
  {show&&<section className="panel" style={{overflowWrap:'anywhere'}}>
- <h3>{custom?'Özel mesaj':'Günlük süt mesajı'} · {day.split('-').reverse().join('.')}</h3>
+ <h3>{custom?'Özel mesaj':morning?'Sabah süt mesajı':'Akşam süt mesajı'} · {day.split('-').reverse().join('.')}</h3>
  {current?<><strong>{current.name} · {current.phone}</strong>
  <p style={{whiteSpace:'pre-wrap'}}>{message(current)}</p>
  <p>Listede {batch.length} kişi kaldı. Gönderimi WhatsApp’ta onaylayın.</p>
  <a style={{display:'block',padding:14,borderRadius:12,textAlign:'center',background:'#086b59',color:'white'}} href={'https://wa.me/'+current.phone+'?text='+encodeURIComponent(message(current))} target="_blank" rel="noopener noreferrer" onClick={()=>mark(old=>[...new Set([...old,current.id])])}>WhatsApp’ta aç</a>
  <button className="secondary" onClick={()=>{pick(old=>old.filter(id=>id!==current.id));start(batch.slice(1))}}>{batch.length>1?'Sıradaki':'Listeye dön'}</button>
  {batch.length>1&&<button className="secondary" onClick={()=>start([])}>Sırayı kapat</button>}</>:<>
+ {!custom&&<div style={{display:'flex',gap:8,marginBottom:10}}>{[true,false].map(am=><button type="button" key={String(am)} style={{flex:1}} aria-pressed={morning===am} className={morning===am?'':'secondary'} onClick={()=>{if(am!==morning){reset();setMorning(am);mark([]);reload(revision+1)}}}>{am?'Sabah':'Akşam'}</button>)}</div>}
  <button className="secondary" onClick={()=>{reset();mark([]);mode(!custom)}}>{custom?'Süt mesajına geç':'Özel mesaj yaz'}</button>
  <button className="secondary" onClick={()=>{reset();reload(revision+1)}}>Listeyi yenile</button>
  {custom&&<textarea style={{width:'100%',minHeight:110}} maxLength={800} placeholder="Mesajınızı yazın. İsim için {ad} kullanabilirsiniz." value={draft} onChange={e=>{write(e.target.value);mark([])}}/>}
- <p>{custom?'Aktif müstahsiller':'Seçilen günün sunucuya kaydedilen tüm vardiyaları'}. Yalnızca izin veren kişileri seçin. Her mesaj ayrı açılır.</p>
+ <p>{custom?'Aktif müstahsiller':morning?'Sabah sütü alınanlar · Yalnızca sabah litresi':'Akşam sütü alınanlar · Akşam litresi ve günlük toplam'}. Yalnızca izin veren kişileri seçin. Her mesaj ayrı açılır.</p>
  <input placeholder="İsim ara" value={search} onChange={e=>query(e.target.value)}/>
  <p>{status||visible.length+' kişi · '+visible.filter(p=>!p.phone).length+' eksik veya geçersiz telefon'}</p>
  <button className="secondary" onClick={()=>pick(visible.filter(p=>p.phone).map(p=>p.id))}>Görünenleri seç</button>
@@ -290,7 +292,7 @@ function WaPanel({db,day}:{db:SupabaseClient;day:string}){
  <div style={{maxHeight:'45vh',overflowY:'auto'}}>
  {visible.map(p=><div key={p.id} style={{borderBottom:'1px solid #dde6e5',padding:'12px 4px',background:opened.includes(p.id)?'#dcf5ea':undefined}}>
  <label><input style={{width:20,height:20}} type="checkbox" disabled={!p.phone} checked={selected.includes(p.id)} onChange={e=>pick(e.target.checked?[...selected,p.id]:selected.filter(id=>id!==p.id))}/> {p.name}</label>
- {!custom&&<div>{summary(p)}</div>}
+ {!custom&&<div style={{whiteSpace:'pre-line'}}>{summary(p)}</div>}
  {p.phone?<button className="secondary" disabled={custom&&!draft.trim()} onClick={()=>start([p])}>{opened.includes(p.id)?'Açıldı · Tekrar aç':'Tek gönder'}</button>:'Cep telefonu eksik veya geçersiz'}
  </div>)}</div></>}</section>}</div>
 }
