@@ -129,7 +129,9 @@ body{background:var(--erp-bg);font-family:system-ui,sans-serif}
 @media(prefers-reduced-motion:reduce){.ak-tank *{animation:none!important;transition:none!important}}
 
 
-@media(max-width:800px){.login{grid-template-columns:1fr;max-width:490px;margin:12px auto}.login .intro{padding:16px 5% 120px;gap:12px}.login .intro h1{font-size:26px;z-index:1}.intro .ak-farm{width:100%;height:136px}.intro .ak-land{position:absolute;bottom:0}.loginpanel{min-height:0;padding:22px}.loginpanel h2{font-size:24px}.loginpanel form{gap:11px}.loginpanel input{font-size:16px}.shell .user-avatar{display:none}.ak-banner .ak-farm{width:155px}.ak-banner>div:first-child{width:calc(100% - 125px)}.ak-banner{padding:16px}.ak-banner h1{font-size:21px}.ak-banner p{font-size:13px}}
+@media(max-width:800px){.login{grid-template-columns:1fr;max-width:490px;margin:12px auto}.login .intro{padding:16px 0 0;gap:12px}
+.login .intro>.brand,.login .intro>h1{margin-inline:5%}.login .intro h1{font-size:26px;z-index:1}.login .intro .ak-farm{position:relative;flex:none;width:100%;height:auto;margin-top:-4%}
+.login .intro .ak-land{position:static;width:100%;height:auto;aspect-ratio:600/405}.loginpanel{min-height:0;padding:22px}.loginpanel h2{font-size:24px}.loginpanel form{gap:11px}.loginpanel input{font-size:16px}.shell .user-avatar{display:none}.ak-banner .ak-farm{width:155px}.ak-banner>div:first-child{width:calc(100% - 125px)}.ak-banner{padding:16px}.ak-banner h1{font-size:21px}.ak-banner p{font-size:13px}}
 @media(prefers-reduced-motion:reduce){.ak-banner,.erp-metrics>.panel,.loginpanel form,.content>.pagehead,.ak-tank>div{animation:none!important}}
 @media print{.ak-farm,.ak-tank{display:none!important}}
 .ak-banner{min-height:145px}.ak-banner .ak-farm{width:222px}.ak-banner .ak-land{margin-bottom:-12px}.erp-overview progress{display:block;max-width:calc(100% - 66px)}@media(max-width:800px){.ak-banner{min-height:103px}.ak-banner .ak-farm{width:150px}.ak-banner .ak-land{margin-bottom:0}}
