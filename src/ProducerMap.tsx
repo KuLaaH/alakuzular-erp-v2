@@ -96,13 +96,13 @@ export default function ProducerMap({db,permissions,open}:{db:SupabaseClient;per
  const canPin=canManage||(canRead&&permissions.includes('collection.create'));
  const [pinNotice,setPinNotice]=useState('');
  async function pin(p:Producer){
- if(!canPin||!p.is_active||hasLocation(p)||locationLock.current)return;
- if(!navigator.onLine){setGpsError('Çevrimdışı konum eklemek için Süt toplama ekranını kullanın.');return}
+ if(!canPin||!p.is_active||locationLock.current)return;
+ if(!navigator.onLine){setGpsError(hasLocation(p)?'Konum düzeltmek için internet bağlantısı gerekli.':'Çevrimdışı konum eklemek için Süt toplama ekranını kullanın.');return}
  locationLock.current=true;setLocating(true);setGpsError('');setPinNotice('');
  try{
  const coords=await readGPS();
- if(!window.confirm(p.full_name+' · '+p.account_code+' için bulunduğunuz konum kaydedilsin mi?\nGPS hassasiyeti yaklaşık '+Math.round(coords.location_accuracy)+' metre.'))return;
- const {changed,...saved}=await uploadLocation(db,p.id,coords,false);
+ if(!window.confirm(p.full_name+' · '+p.account_code+(hasLocation(p)?' için kayıtlı konum şu an bulunduğunuz yerle değiştirilsin mi?':' için bulunduğunuz konum kaydedilsin mi?')+'\nGPS hassasiyeti yaklaşık '+Math.round(coords.location_accuracy)+' metre.'))return;
+ const {changed,...saved}=await uploadLocation(db,p.id,coords,hasLocation(p));
  setRows(old=>old.map(row=>row.id===p.id?{...row,...saved}:row));
  setFilter(f=>f==='missing'?'all':f);
  setPinNotice(p.full_name+(changed?' için konum kaydedildi.':' için daha önce kaydedilen konum korundu.'));
@@ -139,7 +139,7 @@ export default function ProducerMap({db,permissions,open}:{db:SupabaseClient;per
  {tileError&&<p className="muted">Harita görüntüsü yüklenemiyor. Bağlantıyı kontrol edin; kayıtlı konumlara listeden yol tarifi açabilirsiniz.</p>}
  <LocationMap satellite={satellite} onLoaded={()=>setWaiting(false)} onFailure={()=>{setWaiting(false);setSatellite(false);setFailed(true)}} onView={(p,zoom)=>setView({lat:p.lat,lng:p.lng,zoom})} points={points} selected={selected} onSelect={choose} current={current} fitSignal={fitSignal} onTileError={setTileError}/>
  {!loading&&!points.length&&<p className="muted" style={{marginTop:8}}>{filter==='missing'?'Bu listede konumu eksik olan müstahsiller var.':search?'Aramaya uygun kayıtlı konum yok.':'Henüz görüntülenecek konum yok.'}</p>}
- {chosen?<div className="producer-map-selected"><div><strong>{chosen.full_name}</strong><small>{chosen.account_code}</small><LocationStatus p={chosen}/>{hasLocation(chosen)&&chosen.location_saved_at&&<small>{new Date(chosen.location_saved_at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})}</small>}</div>{hasLocation(chosen)?<LocationRoute p={chosen}/>:canPin&&chosen.is_active?<button type="button" disabled={locating||loading} onClick={()=>void pin(chosen)}><MapPin size={17}/>{locating?'Konum alınıyor…':'Konum ekle'}</button>:<span className="muted">Konum kayıtlı değil.</span>}</div>:<div className="producer-map-hint"><Navigation size={16}/> Yol tarifi için haritadan veya listeden bir müstahsil seçin.</div>}
+ {chosen?<div className="producer-map-selected"><div><strong>{chosen.full_name}</strong><small>{chosen.account_code}</small><LocationStatus p={chosen}/>{hasLocation(chosen)&&chosen.location_saved_at&&<small>{new Date(chosen.location_saved_at).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})}</small>}</div>{hasLocation(chosen)&&<LocationRoute p={chosen}/>}{canPin&&chosen.is_active?<button type="button" disabled={locating||loading} onClick={()=>void pin(chosen)}><MapPin size={17}/>{locating?'Konum alınıyor…':hasLocation(chosen)?'Konumu düzelt':'Konum ekle'}</button>:!hasLocation(chosen)&&<span className="muted">Konum kayıtlı değil.</span>}</div>:<div className="producer-map-hint"><Navigation size={16}/> Yol tarifi için haritadan veya listeden bir müstahsil seçin.</div>}
  <div className="producer-map-footer">{satellite?<span>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>:<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Harita hatası bildir</a>}<span>Yol tarifi Google Haritalar'da açılır.</span></div>
  </section></div>
  <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:16}}>{permissions.includes('collection.create')&&<button className="secondary" onClick={()=>open('Süt toplama')}>Süt toplamaya dön</button>}{canManage&&<button className="secondary" onClick={()=>open('Müstahsiller')}>Müstahsil kartları</button>}</div>
