@@ -14,9 +14,9 @@ button:disabled{opacity:.35;cursor:default}.top{gap:6px}.row b{text-align:right}
 
 type Milk={day:string;morning:number|null;evening:number|null};
 type Sample={sample_date:string;shift:string;fat:number|null;protein:number|null;ph:number|null;conductivity:number|null;antibiotic:string|null};
-type Account={document?:Amounts;balance:number;average:number|null;pending:number;opening:number;earnings:number;movements:{date:string;type:string;method:string;amount:number}[]};
+type Account={document?:Amounts;personal_price?:number|null;balance:number|null;earnings:number|null;movements:{date:string;type:string;method:string;amount:number}[]};
 type Notice={id:string;day:string;shift:string;before:number;after:number;at:string;unread:boolean};
-type Data={corrections?:Notice[];prices:{day:string;shift:string;price:number|null}[];name:string;code:string;today:string;month:string;qr:string;milk:Milk[];samples:Sample[];account:Account};
+type Data={corrections?:Notice[];name:string;code:string;today:string;month:string;qr:string;milk:Milk[];samples:Sample[];account:Account};
 const keys=['Ana sayfa','İstatistik','Bildirimler','Profil','Sütlerim','Analizler','Cari hesap','QR kartım'];
 const labels:Record<string,string>={PAYMENT:'Ödeme',ADVANCE:'Avans',OPENING_CREDIT:'Açılış alacağı',OPENING_DEBIT:'Açılış borcu',OTHER_CREDIT:'Diğer alacak',OTHER_DEBIT:'Diğer borç',TAKEP:'Bağ-Kur kesintisi',CASH:'Nakit',BANK_TRANSFER:'Havale / EFT',CHEQUE:'Çek',OTHER:'Diğer'};
 const icons=[Home,ChartNoAxesCombined,Bell,User,Droplet,FlaskConical,Wallet,QrCode];
@@ -29,6 +29,42 @@ const sum=(a:Milk[],key:'morning'|'evening')=>a.reduce((v,x)=>v+(x[key]??0),0);
 const total=(a:Milk[])=>sum(a,'morning')+sum(a,'evening');
 function line(k:string,v:string){return <div className="row"><span>{k}</span><b>{v}</b></div>}
 function table(rows:Milk[]){return <div className="card"><table><thead><tr><th>Tarih</th><th>Sabah</th><th>Akşam</th><th>Toplam</th></tr></thead><tbody>{rows.map(x=><tr key={x.day}><td>{short(x.day)}</td><td>{liter(x.morning)}</td><td>{liter(x.evening)}</td><td>{liter(total([x]))}</td></tr>)}</tbody><tfoot><tr><td>Toplam</td><td>{liter(sum(rows,'morning'))}</td><td>{liter(sum(rows,'evening'))}</td><td>{liter(total(rows))}</td></tr></tfoot></table></div>}
+function PersonalEstimate({db,month,liters,account,refresh}:{db:SupabaseClient;month:string;liters:number;account:Account;refresh:()=>void}){
+ const [input,setInput]=useState(account.personal_price==null?'':String(account.personal_price).replace('.',','));
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const raw=input.trim().replace(',','.');
+ const valid=/^\d{1,8}(\.\d{1,4})?$/.test(raw)&&Number(raw)>0;
+ const same=valid&&Number(raw)===account.personal_price;
+ async function save(price:number|null){
+  if(busy)return;
+  setBusy(true);setError('');
+  try{
+   const r=await db.rpc('set_my_milk_estimate',{p_month:month,p_price:price});
+   if(r.error||r.data!==true)throw Error();
+   if(price===null)setInput('');
+   refresh();
+  }catch{setError('Fiyat kaydedilemedi. Bağlantınızı kontrol edin.')}finally{setBusy(false)}
+ }
+ return <section className="card pad">
+ <h3>Kendi fiyatımla hesapla</h3>
+ <small>Bu ay için girdiğiniz tahmini fiyat yalnızca sizin hesabınızda kullanılır. Şirketin ödeyeceği tutarı değiştirmez.</small>
+ {line('Teslim edilen',liter(liters))}
+ <form onSubmit={e=>{e.preventDefault();if(valid&&!same)void save(Number(raw))}}>
+ <label style={{display:'block',marginTop:12}}>Tahmini litre fiyatım (TL)
+ <input inputMode="decimal" placeholder="Örn. 20,50" value={input} disabled={busy} onChange={e=>{setInput(e.target.value);setError('')}} style={{display:'block',width:'100%',boxSizing:'border-box',fontSize:18,border:'1px solid #9ac7bf',borderRadius:12,padding:13,margin:'8px 0'}}/></label>
+ {input&&!valid&&<p role="alert">Sıfırdan büyük bir fiyat girin. En fazla 4 ondalık basamak kullanın.</p>}
+ <button disabled={busy||!valid||same} style={{background:'#076d61',color:'white',borderRadius:12,padding:13,width:'100%'}}>{busy?'Kaydediliyor…':same?'Fiyatım kayıtlı':'Kaydet ve hesapla'}</button>
+ {account.personal_price!=null&&<button className="link" type="button" disabled={busy} onClick={()=>void save(null)}>Bu ayın fiyatını temizle</button>}
+ {error&&<p role="alert">{error}</p>}
+ </form>
+ {same&&account.document&&account.earnings!=null&&account.balance!=null&&<>
+ {account.document&&<>{line('Brüt süt bedeli',money(account.document.gross))}{account.document.doc==='RECEIPT'&&<><p>Müstahsil makbuzu</p>{line('Stopaj (%1)','−'+money(account.document.withholding))}{line('Borsa (‰2)','−'+money(account.document.exchange_fee))}</>}{account.document.doc==='INVOICE'&&<><p>Fatura</p>{line('KDV (%1)','+'+money(account.document.vat))}</>}{account.document.doc==='NONE'&&<p className="note">Belge türü seçilmedi. Brüt tutar gösteriliyor.</p>}</>}
+ {line('Tahmini süt hakedişi',money(account.earnings))}
+ {line('Ay içi hareketler',money(account.balance-account.earnings))}
+ <p>{account.balance<0?'Tahmini aylık borç':'Tahmini aylık alacak'}</p><strong>{money(Math.abs(account.balance))}</strong>
+ <small>Bu hesap sadece seçilen ayı kapsar. Önceki aylardan devir dahil değildir.</small></>}
+ </section>
+}
 export default function ProducerPortal({db}:{db:SupabaseClient}){
  const [host,H]=useState<ShadowRoot|null>(null);
  const [reading,setReading]=useState(''),[readError,setReadError]=useState('');
@@ -85,7 +121,7 @@ export default function ProducerPortal({db}:{db:SupabaseClient}){
  {page===4&&<>{filter}{table(rows)}</>}
  {page===1&&<>{filter}<div className="card pad">Toplam süt<strong>{liter(total(rows))}</strong>{line('Sabah',liter(sum(rows,'morning')))}{line('Akşam',liter(sum(rows,'evening')))}{line('Günlük ortalama',liter(total(rows)/rows.length))}</div><div className="card pad"><h3>Son 7 gün · Litre</h3><div className="bars">{week.slice().reverse().map(x=><div key={x.day}>{fmt(Math.round(total([x])))}<b style={{height:110*total([x])/Math.max(1,...week.map(y=>total([y])))}}/>{x.day.slice(-2)}</div>)}</div><small>{short(week[6].day)} – {short(week[0].day)}</small></div></>}
  {page===5&&<>{!a.samples.length&&<p className="card pad">Bu ay adınıza kayıtlı numune sonucu yok.</p>}{a.samples.map((s,i)=><details className="card pad" key={s.sample_date+s.shift} open={!i}><summary>{short(s.sample_date)} · {s.shift==='MORNING'?'Sabah':'Akşam'}</summary>{s.fat!=null&&line('Yağ','%'+fmt(s.fat))}{s.protein!=null&&line('Protein','%'+fmt(s.protein))}{s.ph!=null&&line('pH',fmt(s.ph))}{s.conductivity!=null&&line('İletkenlik',fmt(s.conductivity)+' mS/cm')}{s.antibiotic&&line('Antibiyotik',s.antibiotic)}</details>)}</>}
- {page===6&&<><div className="card pad">{account.balance<0?'Borcunuz':'Alacağınız'}<strong>{money(Math.abs(account.balance))}</strong>{account.pending>0&&<p role="alert">{account.pending} kayıtta fiyat bekleniyor. Bakiye değişebilir.</p>}{line('Devir',money(account.opening))}{line('Teslim edilen',liter(total(all)))}{line('Ortalama litre fiyatı',account.average==null?'—':account.average.toLocaleString('tr-TR',{maximumFractionDigits:4})+' TL')}{account.document&&<>{line('Brüt süt bedeli',money(account.document.gross))}{account.document.doc==='RECEIPT'&&<><p>Müstahsil makbuzu</p>{line('Stopaj (%1)','−'+money(account.document.withholding))}{line('Borsa (‰2)','−'+money(account.document.exchange_fee))}</>}{account.document.doc==='INVOICE'&&<><p>Fatura</p>{line('KDV (%1)','+'+money(account.document.vat))}</>}{account.document.doc==='NONE'&&<p className="note">Belge türü seçilmedi. Brüt tutar gösteriliyor.</p>}</>}{line('Süt hakedişi',money(account.earnings))}</div><details className="card pad"><summary>Teslimlere göre litre fiyatı</summary>{!a.prices.length&&<p>Teslim yok.</p>}{a.prices.map((x,i)=><div key={i}>{line(short(x.day)+' · '+(x.shift==='MORNING'?'Sabah':'Akşam'),x.price==null?'Fiyat bekliyor':x.price.toLocaleString('tr-TR',{maximumFractionDigits:4})+' TL/L')}</div>)}</details><h3>Ödemeler ve diğer hareketler</h3><div className="card pad">{!account.movements.length&&'Bu ay hareket yok.'}{account.movements.map((m,i)=><div key={i}>{line(short(m.date)+' · '+(labels[m.type]||m.type)+(m.method?' · '+(labels[m.method]||m.method):''),money(m.amount))}</div>)}</div></>}
+ {page===6&&<><PersonalEstimate key={a.month+'-'+String(account.personal_price)} db={db} month={a.month} liters={total(all)} account={account} refresh={()=>R(x=>x+1)}/><h3>Ödemeler ve diğer hareketler</h3><div className="card pad">{!account.movements.length&&'Bu ay hareket yok.'}{account.movements.map((m,i)=><div key={i}>{line(short(m.date)+' · '+(labels[m.type]||m.type)+(m.method?' · '+(labels[m.method]||m.method):''),money(m.amount))}</div>)}</div></>}
  {page===2&&<div className="card pad">{readError&&<p role="alert">{readError}</p>}
  {(a.corrections??[]).map(c=><article key={c.id} style={{padding:14,borderRadius:14,marginBottom:12,background:c.unread?'#fff4df':'#eef6f5'}}>
  <h3>Süt miktarı düzeltildi</h3>

@@ -62,7 +62,7 @@ export default function ProducerTools({db,producer,mode,close}:{db:SupabaseClien
  <label>Kullanıcı kodu<input required disabled={busy} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="Örn. ahmet42" maxLength={32} value={login} onChange={e=>{L(e.target.value);M('')}}/></label>
  <small>3–32 karakter. İngilizce harf, rakam, tire veya alt çizgi. Büyük ve küçük harf fark etmez.</small>
  {info.user_id&&<small>Şifreyi yenilemek için kullanıcı kodunu aynı bırakın. Eski şifre gerekmez.</small>}
- <label>Yeni şifre (en az 12 karakter)<input type={show?'text':'password'} autoComplete="new-password" value={password} required minLength={12} maxLength={64} onChange={e=>P(e.target.value)}/></label>
+ <label>Yeni şifre (en az 6 karakter)<input type={show?'text':'password'} autoComplete="new-password" value={password} required minLength={6} maxLength={64} onChange={e=>P(e.target.value)}/></label>
  <button className="secondary" type="button" onClick={()=>S(!show)}>{show?'Şifreyi gizle':'Şifreyi göster'}</button>
  <button disabled={busy}>{busy?'Kaydediliyor…':!info.user_id?'Hesap aç':login.trim().toLowerCase()!==info.login_code?'Kodu ve şifreyi değiştir':info.enabled?'Şifreyi yenile':'Şifreyi yenile ve erişimi aç'}</button></form>}
  {info.enabled&&<button className="secondary" style={{marginTop:12}} disabled={busy} onClick={()=>void access(true)}>Erişimi kapat</button>}</>}

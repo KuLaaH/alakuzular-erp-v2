@@ -12,7 +12,7 @@ Deno.serve(async req=>{
  const {data:{user},error}=await client.auth.getUser(authorization.slice(7))
  if(error||!user)return reply({},401)
  const {id,password,expected,login,previous}=await req.json()
- if(typeof id!=='string'||typeof password!=='string'||password.length<12||password.length>64||!password.trim())return reply({message:'Şifre 12–64 karakter olmalı.'})
+ if(typeof id!=='string'||typeof password!=='string'||Array.from(password).length<6||password.length>64||!password.trim())return reply({message:'Şifre 6–64 karakter olmalı.'})
  const {data:a,error:denied}=await client.rpc('manage_producer_portal',{p_id:id})
  if(denied||!a?.active||a.user_id!==expected)return reply({message:'Kartı yenileyin ve yetkinizi kontrol edin.'})
  const code=typeof login==='string'?login.trim().toLowerCase():''

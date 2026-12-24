@@ -72,6 +72,7 @@ export default function MilkCollection({db,permissions,ownId,open}:{db:SupabaseC
     return;
    }
    const coordinates=await readGPS();
+   if(!window.confirm(p.full_name+' · '+p.account_code+' için bulunduğunuz konum kaydedilsin mi?\nGPS hassasiyeti yaklaşık '+Math.round(coordinates.location_accuracy)+' metre.'))return;
    await enqueueLocation({id:crypto.randomUUID(),owner:ownId,producerId:p.id,producerName:p.full_name,coordinates});
    setPendingLocations(await listLocations(ownId));
    setLocationNotice(coordinates.location_accuracy>100?'Konum yaklaşık olarak alındı. Gerekirse konumu düzeltebilirsiniz.':'Konum alındı.');
