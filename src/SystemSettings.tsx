@@ -32,15 +32,50 @@ function MilkWhatsApp({db}:{db:SupabaseClient}){
  if(hidden)return null;
  const n=Number(minutes);
  return <section className="panel"><h2>WhatsApp süt bildirimleri</h2>
- <p><b>Önizleme · Gönderim kapalı</b></p><p>WhatsApp Business Platform bağlantısı bekleniyor. Önizlemeler daha sonra gönderilmez.</p>
+ <WaControls db={db}/>
  <label>Bekleme süresi (dakika)<input type="number" min="1" max="180" step="1" inputMode="numeric" value={minutes} disabled={busy||!saved} onChange={e=>M(e.target.value)}/></label>
  <p className="muted">1–180 dakika. Her süt kaydı sisteme ulaştığında süre başlar. Litre düzeltilirse yeniden başlar. İptal edilen kayıtlar kaldırılır. Süre değişikliği mevcut önizlemelere de uygulanır.</p>
  <button type="button" disabled={busy||!saved||n===saved||!Number.isInteger(n)||n<1||n>180} onClick={()=>void load(n)}>Süreyi kaydet</button>
  {' '}<button type="button" className="secondary" disabled={busy} onClick={()=>void load(null)}>Yenile</button>
  <p role="status">{busy?'Güncelleniyor…':info}</p>
- <h3>Mesaj örneği</h3><p>Alakuzular • 23.12.2026 sabah süt alımınız 125 L olarak kaydedildi. Detaylar için erp.alakuzular.com</p>
+ <h3>Mesaj örnekleri</h3><p>Alakuzular Gıda · 24.12.2026 sabah süt alımınız 85 L.</p><p>Alakuzular Gıda · 24.12.2026 akşam süt alımınız 65 L. Günün toplamı 150 L.</p>
  <details><summary>Son 24 saat · En son 20 önizleme</summary>
  {!items.length&&<p>Henüz yeni kayıt yok.</p>}
  {items.map((x,i)=><p key={i}><b>{x.code}</b> · {x.day.split('-').reverse().join('.')} · {x.shift==='MORNING'?'Sabah':'Akşam'} · {x.liters} L<br/>Planlanan saat · {new Date(x.due).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})}</p>)}</details>
  </section>
+}
+
+type WaPerson={id:string;name:string;code:string;last:string|null;ok:boolean}
+function WaControls({db}:{db:SupabaseClient}){
+ const [data,set]=useState<{ready:boolean;enabled:boolean;people:WaPerson[];issues:number}|null>(null)
+ const [busy,wait]=useState(false),[error,report]=useState(''),[search,find]=useState('')
+ async function sync(person?:WaPerson,turn:boolean|null=null){
+  if(person&&!person.ok&&!window.confirm(person.name+' WhatsApp üzerinden süt bildirimi almayı kabul etti mi?'))return
+  if(turn&&!window.confirm('İzinli müstahsiller için yeni süt kayıtlarının otomatik gönderimi açılsın mı?'))return
+  wait(true);report('')
+  try{
+   const res=await db.rpc('wa_controls',{pid:person?.id??null,allowed:person?!person.ok:null,turn_on:turn})
+   if(res.error||!res.data)throw Error()
+   set(res.data)
+  }catch{report('Gönderim ayarları doğrulanamadı. Yönetici yetkisini ve bağlantıyı kontrol edin.')}
+  finally{wait(false)}
+ }
+ useEffect(()=>{void sync()},[db])
+ return <div>
+ {error&&<p role="alert">{error}</p>}
+ {data&&<>
+ <p><strong>{data.enabled?'Otomatik gönderim açık':data.ready?'Bağlantı hazır · Gönderim kapalı':'Meta bağlantısı bekleniyor · Gönderim kapalı'}</strong></p>
+ <p>Yalnızca etkinleştirmeden ve izin kaydından sonra alınan sütler için mesaj hazırlanır. Önizlemeler sonradan gönderilmez.</p>
+ <button type="button" disabled={busy||!data.ready} onClick={()=>void sync(undefined,!data.enabled)}>{data.enabled?'Otomatik gönderimi kapat':'Otomatik gönderimi aç'}</button>
+ {data.issues>0&&<p role="alert">Kontrol gereken gönderim sayısı · {data.issues}</p>}
+ <details><summary>Müstahsil izinleri · {data.people.filter(p=>p.ok).length} / {data.people.length}</summary>
+ <p>Yalnızca izin veren kişileri açın. Telefon numarası değişirse yeniden izin kaydedin.</p>
+ <input placeholder="Ad veya cari kod ara" value={search} onChange={e=>find(e.target.value)}/>
+ <div style={{maxHeight:'45vh',overflowY:'auto'}}>
+ {data.people.filter(p=>(p.name+' '+p.code).toLocaleLowerCase('tr').includes(search.trim().toLocaleLowerCase('tr'))).map(p=><div key={p.id} style={{padding:'12px 0',borderBottom:'1px solid #dde6e5'}}>
+ <strong>{p.name}</strong> · {p.code} · {p.last?'•••• '+p.last:'Cep telefonu eksik veya geçersiz'}
+ {p.last&&<div><button className="secondary" type="button" disabled={busy} onClick={()=>void sync(p)}>{p.ok?'İzni kaldır':'İzin kaydet'}</button></div>}
+ </div>)}</div></details></>}
+ <button type="button" className="secondary" disabled={busy} onClick={()=>void sync()}>{busy?'Kontrol ediliyor…':'Bağlantıyı ve izinleri yenile'}</button>
+ </div>
 }
