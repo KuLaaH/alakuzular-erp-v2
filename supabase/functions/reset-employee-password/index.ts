@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
     if (gate.error || gate.data !== true) return response({success:false},403);
     const {id,password} = await req.json();
     if (typeof id !== "string" || id === userData.user.id ||
-        typeof password !== "string" || password.trim().length < 12 ||
+        typeof password !== "string" || password.trim().length < 6 ||
         new TextEncoder().encode(password).length > 72) return response({success:false},400);
     const {data,error} = await userClient.rpc("get_managed_users");
     if (error || !Array.isArray(data)) return response({success:false},403);
