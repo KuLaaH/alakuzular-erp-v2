@@ -1,9 +1,9 @@
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {Farm,Liters} from './DairyMotion';
-import {useEffect,useState,useRef} from 'react';
+import {useEffect,useState,useRef,type CSSProperties} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {Milk,Users,Warehouse,Factory,Truck,ChartNoAxesCombined,RefreshCw,Sun,Moon,CalendarDays,Activity,TrendingUp,Droplet} from 'lucide-react';
+import {Milk,Users,Warehouse,Factory,Truck,ChartNoAxesCombined,RefreshCw,Sun,Moon,CalendarDays,Activity,TrendingUp,Droplet,MapPin,ChevronRight,Route,UsersRound} from 'lucide-react';
 
 type Metric={label:string;value:number|null;unit:string;icon:typeof Milk;failed?:boolean};
 type Day={date:string;morning:number;evening:number};
@@ -167,7 +167,7 @@ type Stop={name:string;by:string;pid:string;at:string;litres:number;lat:number|n
 type Trip={id:string;day:string;shift:string;driver:string;state:string;route:string|null;remaining:string[];items:Stop[]}
 type Car={plate:string;assigned:string;capacity:number|null;runs:Trip[]}
 type Snapshot={day:string;at:string;cars:Car[]}
-const palette=['#007b69','#4264bf','#ad5b10','#874baf','#ba4166']
+const palette=['#087f72','#3561b8','#a45b0b','#8250aa','#b23e64','#287c9e','#536a31','#9d493b']
 const clock=(s:string)=>new Date(s).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'})
 const sumMilk=(items:Stop[])=>items.reduce((s,i)=>s+Number(i.litres),0)
 function carData(car:Car,day:string,i:number){
@@ -199,6 +199,15 @@ function FleetMap({cars,choose}:{cars:FleetCar[];choose:(s:string)=>void}){
  },[data,choose])
  return <div className="ft-map"><strong>Son alım noktaları · {points.length}/{cars.length}</strong><p>Müstahsilin kayıtlı konumu gösterilir. Araç GPS takibi yok.</p>{points.length?<div ref={ref} style={{height:260,borderRadius:16,zIndex:0}}/>:<p>Konumu kayıtlı son alım yok.</p>}</div>
 }
+function FleetTanker({pct,over}:{pct:number|null;over:boolean}){
+ const fill=Math.max(0,Math.min(100,pct??0))
+ return <span className={'ft-tanker'+(over?' ft-over':'')} aria-hidden="true">
+ <span className="ft-truck-shadow"/>
+ <span className="ft-truck-tank"><span className="ft-tank-liquid" style={{height:fill+'%',visibility:fill>0?'visible':'hidden'}}/><span className="ft-tank-band"/><span className="ft-tank-band second"/><span className="ft-tank-shine"/></span>
+ <span className="ft-truck-cab"><span className="ft-truck-glass"/><span className="ft-truck-light"/></span>
+ <span className="ft-truck-chassis"/><span className="ft-truck-wheel first"/><span className="ft-truck-wheel second"/><span className="ft-truck-wheel third"/>
+ </span>
+}
 export function FleetWatch({db}:{db:SupabaseClient}){
  const [raw,save]=useState<Snapshot|null>(null),[failed,fail]=useState(false),[selected,choose]=useState(''),[tick,refresh]=useState(0),[map,showMap]=useState(false)
  const dialog=useRef<HTMLDialogElement>(null)
@@ -224,30 +233,35 @@ export function FleetWatch({db}:{db:SupabaseClient}){
  useEffect(()=>{if(current&&!dialog.current?.open)dialog.current?.showModal()},[current?.plate])
  const total=cars.reduce((s,c)=>s+c.onboard,0),daily=cars.flatMap(c=>c.daily)
  return <section className="ft"><style>{fleetCSS}</style>
- <div className="ft-top"><Truck size={23}/><span>Canlı süt toplama takibi<small>Araçlar · Toplayıcılar · Son alım noktaları</small></span></div>
+ <div className="ft-top"><div><span className="ft-eyebrow"><Truck size={16}/> Saha operasyonu</span><h2>Canlı süt takibi</h2><p>Araçlar ve süt toplama durumu</p></div><div className="ft-hero-truck"><FleetTanker pct={null} over={false}/></div></div>
  <div className="ft-body">
- <div className="ft-line"><strong>{failed?'Bağlantı hatası · Veriler güncel olmayabilir':raw?'● 30 sn arayla yenilenir':'Veriler yükleniyor…'}</strong>
- <small>{raw?'Son güncelleme '+clock(raw.at):''}</small><button onClick={()=>refresh(tick+1)}><RefreshCw size={14}/> Yenile</button></div>
+ <div className="ft-sync"><div><span className={'ft-indicator '+(failed?'ft-warning':'')}><i/>{failed?'Bağlantı hatası':raw?'Canlı veri · 30 sn':'Veriler yükleniyor…'}</span><small>{raw?(failed?'Son kayıt ':'Son güncelleme ')+clock(raw.at):''}</small></div><button onClick={()=>refresh(x=>x+1)}><RefreshCw size={15}/> Yenile</button></div>
+ {failed&&<p role="alert" className="ft-fault">{raw?'Veriler güncel olmayabilir. Son başarılı kayıt gösteriliyor.':'Veriler alınamadı. Yenile düğmesiyle tekrar deneyin.'}</p>}
  {source&&<>
- <div className="ft-summary"><div><small>Araçlarda · tahmini</small><strong>{fmt(total)} L</strong><small>{fmt(total/1000)} m³ · {cars.filter(c=>c.onboard>0).length} yüklü araç</small></div>
- <div><small>Toplanan · {shortDate(source.day)}</small><strong>{fmt(sumMilk(daily))} L</strong><small>{new Set(daily.map(d=>d.pid)).size} müstahsil</small></div></div>
- <p>Araç yükü, kantara teslim edilmemiş kayıtların toplamıdır. Çevrimdışı kayıtlar eşitlenince görünür.</p>
- <div className="ft-line"><h3>Araçlar ({cars.length})</h3><button onClick={()=>showMap(!map)}>{map?'Haritayı kapat':'Haritayı göster'}</button></div>
+ <div className="ft-summary"><div><span className="ft-summary-icon"><Truck size={20}/></span><small>Araçlarda · tahmini</small><strong><Liters value={total} text={fmt(total)}/> <em>L</em></strong><small>{fmt(total/1000)} m³ · {cars.filter(c=>c.onboard>0).length} yüklü araç</small></div>
+ <div><span className="ft-summary-icon"><Droplet size={20}/></span><small>Toplanan · {shortDate(source.day)}</small><strong><Liters value={sumMilk(daily)} text={fmt(sumMilk(daily))}/> <em>L</em></strong><small>{new Set(daily.map(d=>d.pid)).size} müstahsil</small></div></div>
+ <p className="ft-explain">Araç yükü kantara teslim edilmemiş sütü gösterir. Çevrimdışı kayıtlar eşitlenince görünür.</p>
+ <div className="ft-line ft-list-title"><h3>Araçlar ({cars.length})</h3><button onClick={()=>showMap(!map)} aria-expanded={map}><MapPin size={16}/>{map?'Haritayı kapat':'Haritayı göster'}</button></div>
  {map&&<FleetMap cars={cars} choose={choose}/>}
+ {!cars.length&&<p>Tanımlı aktif araç bulunmuyor.</p>}
  <div className="ft-grid">{cars.map(c=>{
- const pct=c.capacity?Math.round(c.onboard*100/c.capacity):null
- return <button key={c.plate} className="ft-card" onClick={()=>choose(c.plate)}>
- <span className="ft-line"><b style={{color:c.color}}>{c.num} · {c.plate}</b><small className="ft-tag" style={{color:c.status==='Kantar bekliyor'?'#914900':c.status==='Teslim edildi'?'#315bac':c.onboard?'#006855':'#536575'}}>{c.status}</small></span>
- <strong>{c.latest?.driver||c.assigned||'Atama yok'}</strong>
- <small>{c.latest?.route||'Atanmış rota yok'} · Bugün {new Set(c.daily.map(m=>m.pid)).size} müstahsil</small>
- <span className="ft-line"><b style={{fontSize:22}}>{fmt(c.onboard)} L</b><small>{pct===null?'Kapasite yok':'%'+pct+' dolu'}</small></span>
- <span className="ft-track"><span style={{width:Math.min(100,pct||0)+'%',background:(pct||0)>100?'#ba3030':c.color}}/></span>
- <small>Bugün toplanan {fmt(sumMilk(c.daily))} L</small>
- <span className="ft-last">{c.last?clock(c.last.at)+' · '+c.last.name:'Henüz alım yok'} <b>›</b></span>
+ const pct=c.capacity&&c.capacity>0?c.onboard*100/c.capacity:null
+ const over=pct!==null&&pct>100
+ const collected=sumMilk(c.daily)
+ const people=new Set(c.daily.map(m=>m.pid)).size
+ return <button key={c.plate} className="ft-card" style={{'--car':c.color} as CSSProperties} onClick={()=>choose(c.plate)}>
+ <span className="ft-card-head"><span className="ft-plate"><span className="ft-plate-nr">{c.num}</span><b>{c.plate}</b></span><small className={'ft-tag '+(c.status==='Kantar bekliyor'?'waiting':c.status==='Teslim edildi'?'delivered':c.onboard?'collecting':'')}><i/>{c.status}</small></span>
+ <strong className="ft-driver">{c.latest?.driver||c.assigned||'Atama yok'}</strong>
+ <span className="ft-route"><Route size={15}/><small>{c.latest?.route||'Atanmış rota yok'}</small></span>
+ <span className="ft-load"><span className="ft-load-text"><small>Araçtaki süt · tahmini</small><b><Liters value={c.onboard} text={fmt(c.onboard)}/> <em>L</em></b><small>{pct===null?'Kapasite tanımsız':fmt(c.capacity)+' L kapasite'}</small></span><FleetTanker pct={pct} over={over}/></span>
+ <span className="ft-load-percent"><small>{over?'Kapasite aşıldı':pct===null?'Doluluk hesaplanamıyor':'Tank doluluğu'}</small><b className={over?'ft-danger':''}>{pct===null?'—':'%'+fmt(Math.round(pct))}</b></span>
+ <span className="ft-track"><span style={{width:Math.min(100,Math.max(0,pct??0))+'%',background:over?'#bb3232':c.color}}/></span>
+ <span className="ft-stats"><span><Droplet size={15}/><small>Bugün toplanan</small><b>{fmt(collected)} L</b></span><span><UsersRound size={15}/><small>Müstahsil</small><b>{people} kişi</b></span></span>
+ <span className="ft-last"><span><small>Son alım</small><b>{c.last?clock(c.last.at)+' · '+c.last.name:'Henüz alım yok'}</b></span><ChevronRight size={20}/></span>
  </button>})}</div>
- {current&&<dialog ref={dialog} onClose={()=>choose('')} aria-label="Araç detayları">
- <div className="ft-line"><h3>{current.plate}</h3><button onClick={()=>dialog.current?.close()}>Kapat</button></div>
- <p>Araçta {fmt(current.onboard)} L · Kapasite {fmt(current.capacity)} L</p>
+ {current&&<dialog ref={dialog} onClose={()=>choose('')} aria-label="Araç detayları" style={{'--car':current.color} as CSSProperties}>
+ <div className="ft-line"><h3 className="ft-plate"><span className="ft-plate-nr">{current.num}</span><b>{current.plate}</b></h3><button onClick={()=>dialog.current?.close()}>Kapat</button></div>
+ <div className="ft-detail-load"><div><small>Araçta · tahmini</small><strong>{fmt(current.onboard)} L</strong><small>Kapasite {fmt(current.capacity)} L</small></div><FleetTanker pct={current.capacity&&current.capacity>0?current.onboard/current.capacity*100:null} over={!!current.capacity&&current.onboard>current.capacity}/></div>
  {!current.runs.length&&<p>{current.assigned} · Henüz kayıt yok.</p>}
  {current.runs.map(r=><section key={r.id}><strong>{r.driver} · {shortDate(r.day)} {r.shift==='MORNING'?'Sabah':'Akşam'}</strong>
  <p>{r.route||'Atanmış rota yok'} · {r.state==='DELIVERED'?'Teslim edildi':r.state==='COMPLETED'?'Kantar bekliyor':'Açık'} · {fmt(sumMilk(r.items))} L</p>
@@ -257,18 +271,57 @@ export function FleetWatch({db}:{db:SupabaseClient}){
  </div></section>
 }
 const fleetCSS=`
-.ft{margin:14px 0 20px;border-radius:20px;box-shadow:0 5px 18px #143a3810;background:white;border:1px solid #d8e7e4;overflow:hidden;color:#15354a;font-variant-numeric:tabular-nums}
-.ft button{min-height:36px;padding:7px 11px;background:#eff7f6;color:#10665e;border:1px solid #d3e6e2;border-radius:11px;display:inline-flex;align-items:center;gap:6px;font-size:13px;width:auto}
-.ft .ft-top{background:linear-gradient(106deg,#102f49,#085e57);color:white;display:flex;width:100%;text-align:left;gap:14px;padding:18px;border:none;border-radius:0;font-size:18px}
-.ft-top span{flex:1}.ft .ft-top small{color:#c8ebe6;margin-top:4px}.ft-top b{background:#ffffff20;padding:8px;border-radius:10px;font-size:13px}
-.ft small,.ft p{display:block;color:#526c77;font-size:13px;font-weight:400;line-height:1.45}.ft p{margin:8px 0 14px}
-.ft-body{padding:16px}.ft-line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:4px 0;width:100%}.ft-line h3{margin:0}.ft-line>strong{color:#096d61;font-size:14px}
-.ft-summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.ft-summary div{background:#edf7f5;padding:14px;border-radius:14px}.ft-summary div+div{background:#eff4fa}.ft-summary strong{display:block;font-size:clamp(20px,3vw,31px);margin:5px 0}
-.ft-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:12px;margin-top:12px}
-.ft button.ft-card{display:flex;flex-direction:column;align-items:start;text-align:left;padding:15px;border-radius:16px;background:white;color:#15354a;gap:5px;min-width:0;white-space:normal;overflow-wrap:anywhere;box-shadow:0 3px 9px #143a3809}
-.ft button.ft-card:hover{border-color:#158375;background:#f9fefd}.ft-card strong{font-size:19px}.ft-card .ft-tag{background:#f1f6f6;padding:4px 9px;border-radius:20px;font-weight:600}
-.ft-track,.ft-track span{display:block;height:8px;border-radius:9px;width:100%;background:#e9eff2}.ft-last{border-top:1px solid #e3ebec;padding-top:10px;margin-top:6px;width:100%;display:flex;justify-content:space-between;align-items:center}.ft-last b{font-size:20px}
-.ft dialog{margin:auto;width:min(480px,94vw);max-height:80dvh;border:none;border-radius:20px;padding:18px;color:#15354a}.ft dialog::backdrop{background:#05243d80}.ft dialog section,.ft-map{margin-top:14px;padding:12px;background:#f3f8f8;border-radius:14px}.ft-row{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:10px 0;border-top:1px solid #dae5e5}.ft summary{padding:10px 0;color:#096d61;cursor:pointer}
+.ft{--car:#087f72;display:flex;flex-direction:column;gap:13px;margin:10px 0 20px;color:#173c49;font-variant-numeric:tabular-nums;min-width:0}
+.ft button{min-height:40px;padding:8px 12px;background:#edf8f5;color:#086b60;border:1px solid #cfe5df;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:13px;width:auto;font-weight:650}
+.ft .ft-top{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(118deg,#092e43,#075c57 64%,#2c9c90);border:1px solid #176e69;border-radius:21px;color:#fff;min-height:135px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:18px 20px;box-shadow:0 8px 21px #13494d24,inset 0 1px 0 #ffffff35}
+.ft-top:after{content:"";position:absolute;z-index:-1;right:-40px;top:-70px;width:230px;height:230px;border-radius:50%;border:1px solid #ffffff19;box-shadow:0 0 0 28px #ffffff07,0 0 0 55px #ffffff07}
+.ft-top h2{margin:7px 0 5px;font-size:clamp(22px,3vw,30px);letter-spacing:-.5px;color:#fff}
+.ft-top p{margin:0!important;font-size:13px!important;color:#d6f2ec!important;line-height:1.35}
+.ft-eyebrow{display:flex;align-items:center;gap:5px;color:#c8f1e4;font-size:12px;font-weight:700}
+.ft-hero-truck{--car:#27a18e;flex:0 0 160px;transform:scale(1.15);transform-origin:right center;margin:0 4px 0 0}
+.ft small,.ft p{display:block;color:#54717c;font-size:12px;font-weight:400;line-height:1.4}.ft p{margin:8px 0 12px}
+.ft-body{min-width:0}.ft-line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:4px 0;width:100%}.ft-line h3{margin:0;font-size:18px}
+.ft-sync{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:12px 14px;border:1px solid #d6e7e2;border-radius:15px;background:#fff;box-shadow:0 3px 8px #183f4010}.ft-sync>div{min-width:0}.ft-sync small{margin-top:3px}
+.ft-indicator{display:flex;align-items:center;gap:7px;font-weight:700;font-size:13px;color:#097867}.ft-indicator i,.ft-tag i{width:8px;height:8px;border-radius:50%;background:currentColor;flex-shrink:0}.ft-indicator i{box-shadow:0 0 0 3px #1bad8d25;animation:ft-blink 2.4s ease-in-out infinite}.ft-indicator.ft-warning{color:#a35c16}.ft-warning i{animation:none}.ft-fault{padding:10px 12px;border:1px solid #f4d1a9;background:#fff6e7;border-radius:10px;color:#9a5b19!important}
+.ft-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.ft-summary>div{position:relative;overflow:hidden;min-width:0;min-height:114px;border:1px solid #2d7a78;background:linear-gradient(135deg,#123c55,#086d62);color:white;padding:14px 15px;border-radius:17px;box-shadow:0 5px 0 #074e4c,0 10px 18px #1b595929}
+.ft-summary>div+div{background:linear-gradient(145deg,#fff 45%,#e9f4f7);color:#1c4c60;border-color:#cfdee6;box-shadow:0 5px 0 #ccdde3,0 10px 16px #234e6115}
+.ft-summary>div:after{content:"";position:absolute;right:-30px;bottom:-45px;width:100px;height:100px;border-radius:50%;background:#8acfcd13;pointer-events:none}
+.ft-summary small{color:#d7f2ee!important;padding-right:25px}.ft-summary small:last-child{padding-right:0}.ft-summary>div+div small{color:#4e7180!important}
+.ft-summary strong{position:relative;z-index:1;display:block;font-size:clamp(22px,3vw,32px);line-height:1.2;margin:8px 0 4px;overflow-wrap:anywhere}.ft-summary em,.ft-load-text em{font-size:14px;font-weight:600;font-style:normal}
+.ft-summary-icon{position:absolute;top:10px;right:10px;display:grid;place-items:center;padding:6px;background:#ffffff24;border-radius:10px;color:#d7f8ed}.ft-summary>div+div .ft-summary-icon{background:#daebef;color:#307b92}
+.ft-explain{margin:17px 1px 16px!important;color:#55747b!important;font-size:12px!important}
+.ft-list-title{margin-top:17px}.ft-list-title h3{font-size:19px}
+.ft-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:15px;margin-top:12px}
+.ft button.ft-card{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;padding:15px;border-radius:18px;background:linear-gradient(155deg,#fff 58%,#f0f8f6);color:#173e4b;gap:7px;min-width:0;width:100%;white-space:normal;overflow-wrap:anywhere;box-shadow:0 4px 0 #d2e3df,0 10px 16px #183e4014,inset 0 1px 0 #fff;border:1px solid #d6e5e2;transition:box-shadow .2s,transform .2s}
+.ft-card:before{content:"";position:absolute;top:0;left:15px;right:15px;height:3px;border-radius:0 0 4px 4px;background:var(--car);opacity:.9}
+.ft button.ft-card:hover{border-color:var(--car);box-shadow:0 5px 0 #c9ded9,0 13px 19px #183e401e}.ft button.ft-card:active{transform:translateY(2px)}
+.ft-card-head{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.ft-plate{display:inline-flex;align-items:center;gap:7px;background:linear-gradient(145deg,#ffffff18,#112c4718),var(--car);color:#fff!important;border:1px solid #112d4027;padding:7px 10px 7px 6px;border-radius:9px;box-shadow:0 3px 0 #173e4930,inset 0 1px 1px #ffffff4a;white-space:nowrap;font-weight:800;letter-spacing:.35px;min-width:0;font-size:15px}
+.ft-plate-nr{display:grid;place-items:center;background:#ffffff27;border-radius:5px;padding:3px 5px;min-width:21px;text-align:center;font-size:11px;letter-spacing:0}.ft-plate b{line-height:1.1}
+.ft-card .ft-tag{display:inline-flex;align-items:center;gap:5px;color:#5c717a;background:#eef3f4;padding:5px 8px;border:1px solid #e1eaeb;border-radius:30px;font-size:11px;font-weight:700;white-space:nowrap}.ft-tag i{width:6px;height:6px}
+.ft-card .ft-tag.waiting{background:#fff1db;color:#8d4b0a;border-color:#f7dfb8}.ft-card .ft-tag.collecting{background:#dff6eb;color:#087b5b;border-color:#c6ead8}.ft-card .ft-tag.delivered{background:#e6efff;color:#335c9c;border-color:#d4e1fa}
+.ft-driver{font-size:18px;line-height:1.25;margin:5px 0 0;letter-spacing:-.25px}.ft-route{display:flex;align-items:center;gap:5px;color:var(--car)}.ft-route svg{flex-shrink:0}
+.ft-load{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-top:6px;min-width:0;isolation:isolate}.ft-load-text{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}.ft-load-text>b{font-size:clamp(24px,3.5vw,34px);line-height:1.1;overflow-wrap:anywhere;color:#163e50}.ft-load-text>small{font-size:11px}
+.ft-tanker{display:block;flex:0 0 140px;width:140px;height:77px;position:relative;margin:0;isolation:isolate}
+.ft-truck-shadow{position:absolute;bottom:4px;left:8px;right:1px;height:11px;border-radius:50%;background:#21414e20;filter:blur(2px)}
+.ft-truck-tank{position:absolute;top:9px;left:3px;width:95px;height:43px;border:1px solid #8aa7ad;border-radius:22px 17px 15px 22px;overflow:hidden;background:linear-gradient(0deg,#87a9b1,#d3e1e4 28%,#fbffff 60%,#b5cdd2);box-shadow:0 3px 4px #24465130,inset 0 2px 3px #fff}
+.ft-tank-liquid{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(0deg,#123f4880,transparent 60%),var(--car);opacity:.83;transition:height .7s cubic-bezier(.2,.75,.25,1)}.ft-over .ft-tank-liquid{background:#ba3030}.ft-tank-liquid:before{content:"";position:absolute;top:-4px;left:0;right:0;height:8px;border-radius:50%;background:#ffffff65}.ft-tank-shine{position:absolute;top:7px;left:12px;right:12px;height:7px;border-radius:50%;background:#ffffff68;filter:blur(1px)}.ft-tank-band{position:absolute;left:24px;top:0;bottom:0;width:4px;background:linear-gradient(90deg,#567e8660,#f5feffb0,#567e8680);box-shadow:1px 0 1px #284f5520}.ft-tank-band.second{left:auto;right:22px}
+.ft-truck-cab{position:absolute;right:1px;top:23px;width:38px;height:33px;border-radius:6px 17px 3px 3px;background:linear-gradient(145deg,#ffffff45,transparent 50%,#102f4a30),var(--car);border:1px solid #254b5480;box-shadow:inset 1px 1px 1px #ffffff66}
+.ft-truck-glass{position:absolute;top:4px;left:5px;right:3px;height:15px;border-radius:3px 10px 2px 2px;background:linear-gradient(145deg,#eafafa,#a9d7e3 45%,#47768d);border:1px solid #254e66}
+.ft-truck-light{position:absolute;bottom:4px;right:0;width:7px;height:5px;border-radius:2px;background:#fcf0bd;box-shadow:0 0 5px #fff0a860}
+.ft-truck-chassis{position:absolute;left:7px;right:0;top:52px;height:7px;border-radius:2px;background:linear-gradient(#496677,#192e3e);box-shadow:0 1px 3px #162a3a55}
+.ft-truck-wheel{position:absolute;top:51px;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle,#dfebef 0 18%,#91a6b1 20% 34%,#233a46 36% 67%,#112c36 69%);border:1px solid #1e3540;box-shadow:0 1px 1px #0003}.ft-truck-wheel.first{left:18px}.ft-truck-wheel.second{left:48px}.ft-truck-wheel.third{right:13px}
+.ft-load-percent{display:flex;align-items:center;justify-content:space-between;gap:6px}.ft-load-percent small{font-size:11px}.ft-load-percent>b{font-size:14px;color:var(--car)}.ft-danger{color:#b42318!important}
+.ft-track,.ft-track span{display:block;height:9px;border-radius:9px;width:100%;background:#dfe9e7}.ft-track{overflow:hidden;box-shadow:inset 0 2px 3px #173a4b12}.ft-track span{transition:width .7s cubic-bezier(.2,.75,.25,1);box-shadow:inset 0 1px 0 #ffffff65}
+.ft-stats{display:grid;grid-template-columns:1fr 1fr;gap:7px;width:100%;margin-top:6px}.ft-stats>span{min-width:0;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3px 5px;padding:9px 8px;background:#ffffffbd;border:1px solid #dce9e5;border-radius:10px}.ft-stats svg{color:var(--car)}.ft-stats small{font-size:10px;line-height:1.3}.ft-stats b{grid-column:1/-1;font-size:16px;line-height:1.1}
+.ft-last{border-top:1px solid #deebe7;padding-top:10px;margin-top:4px;display:flex;justify-content:space-between;gap:8px;align-items:center;width:100%}.ft-last>span{display:flex;flex-direction:column;gap:3px;min-width:0}.ft-last b{font-size:13px;line-height:1.3}.ft-last svg{color:var(--car);flex-shrink:0}
+.ft dialog{margin:auto;width:min(520px,94vw);max-height:86dvh;border:1px solid #d1e5e1;border-radius:20px;padding:17px;color:#15354a;box-shadow:0 14px 44px #112c4d40}.ft dialog::backdrop{background:#05243d80}
+.ft-detail-load{display:flex;justify-content:space-between;align-items:center;padding:13px 11px;margin-top:14px;border-radius:12px;background:#eaf6f3;gap:6px}.ft-detail-load strong{display:block;font-size:23px;margin:4px 0}
+.ft dialog section,.ft-map{margin-top:14px;padding:13px;background:#f3f8f8;border:1px solid #daebe8;border-radius:14px}.ft-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;padding:10px 0;border-top:1px solid #dae5e5;font-size:13px}.ft summary{padding:10px 0;color:#096d61;cursor:pointer}
 .ft-pin b{display:grid;place-items:center;width:30px;height:30px;border:2px solid white;border-radius:50%;color:white;box-shadow:0 2px 6px #112c4870}
-@media(max-width:550px){.ft-body{padding:10px}.ft .ft-top{padding:13px;gap:8px;font-size:16px}.ft-summary div{padding:9px}.ft small{font-size:12px}.ft-top svg{display:none}.ft-summary{grid-template-columns:repeat(2,minmax(0,1fr));overflow-wrap:anywhere}}
+@keyframes ft-blink{50%{box-shadow:0 0 0 5px #1bad8d10}}
+@media(max-width:550px){.ft .ft-top{padding:15px 14px;min-height:112px}.ft-top h2{font-size:21px}.ft-hero-truck{flex-basis:120px;transform:scale(.9);margin-right:0}.ft-summary{gap:9px}.ft-summary>div{padding:12px;min-height:111px}.ft-summary strong{font-size:24px}.ft-summary-icon{top:8px;right:8px;padding:5px}.ft-summary-icon svg{width:16px;height:16px}.ft-summary small{font-size:11px}.ft button.ft-card{padding:13px}.ft-grid{gap:13px}.ft .ft-plate{font-size:14px}.ft-tanker{transform:scale(.87);transform-origin:right center;flex-basis:124px;margin-left:-9px}.ft-hero-truck .ft-tanker{transform:none;margin:0}.ft-stats b{font-size:15px}}
+@media(max-width:350px){.ft-hero-truck{flex-basis:95px;transform:scale(.68)}.ft-card .ft-tag{font-size:10px;padding:4px 6px}.ft-plate{padding:6px 7px 6px 4px}.ft-summary strong{font-size:21px}}
+@media(prefers-reduced-motion:reduce){.ft-indicator i{animation:none!important}.ft-track span,.ft-tank-liquid,.ft-card{transition:none!important}}
 `;
