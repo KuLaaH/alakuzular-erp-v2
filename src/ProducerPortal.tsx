@@ -29,9 +29,25 @@ const sum=(a:Milk[],key:'morning'|'evening')=>a.reduce((v,x)=>v+(x[key]??0),0);
 const total=(a:Milk[])=>sum(a,'morning')+sum(a,'evening');
 function line(k:string,v:string){return <div className="row"><span>{k}</span><b>{v}</b></div>}
 function table(rows:Milk[]){return <div className="card"><table><thead><tr><th>Tarih</th><th>Sabah</th><th>Akşam</th><th>Toplam</th></tr></thead><tbody>{rows.map(x=><tr key={x.day}><td>{short(x.day)}</td><td>{liter(x.morning)}</td><td>{liter(x.evening)}</td><td>{liter(total([x]))}</td></tr>)}</tbody><tfoot><tr><td>Toplam</td><td>{liter(sum(rows,'morning'))}</td><td>{liter(sum(rows,'evening'))}</td><td>{liter(total(rows))}</td></tr></tfoot></table></div>}
+// Only for a personal estimate when management has not assigned a document type.
+// Calculate in integer kuruş, rounding each tax separately just like milk_doc_calc.
+function estimateDocument(document:Amounts,kind:'RECEIPT'|'INVOICE'):Amounts{
+ if(document.doc!=='NONE')return document;
+ const cents=Math.round(document.gross*100);
+ const withholding=kind==='RECEIPT'?Math.round(cents/100):0;
+ const exchange=kind==='RECEIPT'?Math.round(cents/500):0;
+ const vat=kind==='INVOICE'?Math.round(cents/100):0;
+ return {doc:kind,gross:document.gross,withholding:withholding/100,exchange_fee:exchange/100,vat:vat/100,delta:(vat-withholding-exchange)/100};
+}
 function PersonalEstimate({db,month,liters,account,refresh}:{db:SupabaseClient;month:string;liters:number;account:Account;refresh:()=>void}){
  const [input,setInput]=useState(account.personal_price==null?'':String(account.personal_price).replace('.',','));
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [estimateKind,setEstimateKind]=useState<'RECEIPT'|'INVOICE'>('RECEIPT');
+ const document=account.document?estimateDocument(account.document,estimateKind):undefined;
+ const assumed=account.document?.doc==='NONE';
+ const earnings=account.earnings==null?null:assumed&&document?document.gross+document.delta:account.earnings;
+ const movements=account.balance==null||account.earnings==null?null:account.balance-account.earnings;
+ const balance=earnings==null||movements==null?null:earnings+movements;
  const raw=input.trim().replace(',','.');
  const valid=/^\d{1,8}(\.\d{1,4})?$/.test(raw)&&Number(raw)>0;
  const same=valid&&Number(raw)===account.personal_price;
@@ -57,11 +73,20 @@ function PersonalEstimate({db,month,liters,account,refresh}:{db:SupabaseClient;m
  {account.personal_price!=null&&<button className="link" type="button" disabled={busy} onClick={()=>void save(null)}>Bu ayın fiyatını temizle</button>}
  {error&&<p role="alert">{error}</p>}
  </form>
- {same&&account.document&&account.earnings!=null&&account.balance!=null&&<>
- {account.document&&<>{line('Brüt süt bedeli',money(account.document.gross))}{account.document.doc==='RECEIPT'&&<><p>Müstahsil makbuzu</p>{line('Stopaj (%1)','−'+money(account.document.withholding))}{line('Borsa (‰2)','−'+money(account.document.exchange_fee))}</>}{account.document.doc==='INVOICE'&&<><p>Fatura</p>{line('KDV (%1)','+'+money(account.document.vat))}</>}{account.document.doc==='NONE'&&<p className="note">Belge türü seçilmedi. Brüt tutar gösteriliyor.</p>}</>}
- {line('Tahmini süt hakedişi',money(account.earnings))}
- {line('Ay içi hareketler',money(account.balance-account.earnings))}
- <p>{account.balance<0?'Tahmini aylık borç':'Tahmini aylık alacak'}</p><strong>{money(Math.abs(account.balance))}</strong>
+ {same&&document&&earnings!=null&&movements!=null&&balance!=null&&<>
+ {assumed&&<div style={{margin:'14px 0'}}>
+ <label style={{display:'block'}}>Tahmini hesaplama türü
+ <select value={estimateKind} onChange={e=>setEstimateKind(e.target.value==='INVOICE'?'INVOICE':'RECEIPT')} style={{display:'block',width:'100%',fontSize:16,border:'1px solid #9ac7bf',borderRadius:12,padding:12,margin:'8px 0'}}>
+ <option value="RECEIPT">Müstahsil makbuzu</option><option value="INVOICE">Fatura</option>
+ </select></label>
+ <small>Şirket henüz belge türünüzü tanımlamadı. Bu seçim yalnızca bu ekrandaki tahmini hesap içindir; resmî cari hesabı değiştirmez.</small>
+ </div>}
+ {line('Brüt süt bedeli',money(document.gross))}
+ {document.doc==='RECEIPT'&&<><p>Müstahsil makbuzu</p>{line('Stopaj (%1)','−'+money(document.withholding))}{line('Borsa (‰2)','−'+money(document.exchange_fee))}</>}
+ {document.doc==='INVOICE'&&<><p>Fatura</p>{line('KDV (%1)','+'+money(document.vat))}</>}
+ {line('Tahmini süt hakedişi',money(earnings))}
+ {line('Ay içi hareketler',money(movements))}
+ <p>{balance<0?'Tahmini aylık borç':'Tahmini aylık alacak'}</p><strong>{money(Math.abs(balance))}</strong>
  <small>Bu hesap sadece seçilen ayı kapsar. Önceki aylardan devir dahil değildir.</small></>}
  </section>
 }
